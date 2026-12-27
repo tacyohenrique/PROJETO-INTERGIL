@@ -16,6 +16,7 @@
 .portal-senha button:hover {background:#354562;}
 .portal-enviar {justify-content:space-between;margin-top:2px;}
 .portal-erro {border-left:3px solid #ffa195;background:#3c293e;color:#ffe6da;padding:8px 10px;font-size:.85rem;}
+.portal-aviso {border-left:3px solid var(--arm-turquesa);background:#26344f;color:#fff9ec;padding:10px 12px;margin-bottom:16px;font-size:.92rem;}
 .portal-rodape {display:grid;gap:14px;margin-top:18px;padding-top:15px;border-top:1px solid #686b81;font-size:.85rem;}
 .portal-rodape a,.portal-trocar {color:var(--arm-turquesa);text-decoration:underline;text-underline-offset:4px;}
 .portal-trocar {background:none;border:0;padding:0;text-align:start;justify-self:start;font:600 .85rem var(--arm-text);cursor:pointer;}

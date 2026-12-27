@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../api'; 
 
 const AuthContext = createContext(null);
+export const portais = { gestao: '/login-admin', monitor: '/login-monitor', aluno: '/login' };
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
@@ -17,6 +18,8 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(localStorage.getItem('intergil_token'));
   const [loading, setLoading] = useState(false); 
   const [error, setError] = useState(null); // Adicionei state de erro global se precisar
+  // Quando a sessão acaba: de qual perfil era e em que tela a pessoa estava.
+  const [expirada, setExpirada] = useState(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -29,10 +32,14 @@ export const AuthProvider = ({ children }) => {
     const id = api.interceptors.response.use(r => r, err => {
       if (err.response?.status === 401 && !err.config?.url?.startsWith('/auth/') &&
           localStorage.getItem('intergil_token')) {
+        let papel = 'aluno';
+        try { papel = JSON.parse(localStorage.getItem('intergil_user')).role; } catch { /* sem perfil salvo */ }
+        if (!portais[papel]) papel = 'aluno';
         localStorage.removeItem('intergil_token');
         localStorage.removeItem('intergil_user');
         delete api.defaults.headers.common.Authorization;
-        setUser(null); setToken(null); navigate('/login', { replace: true });
+        setExpirada({ papel, de: window.location.pathname + window.location.search });
+        setUser(null); setToken(null); navigate(portais[papel], { replace: true });
       }
       return Promise.reject(err);
     });
@@ -63,8 +70,6 @@ export const AuthProvider = ({ children }) => {
       setUser(newUser);
 
       api.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
-      navigate('/admin-dashboard');
-      
     } catch (error) {
       console.error('Falha no login da Gestão:', error);
       throw error.response?.data?.message || 'Erro desconhecido';
@@ -89,8 +94,6 @@ export const AuthProvider = ({ children }) => {
       setUser(newUser);
 
       api.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
-      navigate(newUser.agrTv && !newUser.temModalidades ? '/monitor-momentos' : '/monitor-dashboard');
-      
     } catch (error) {
       console.error('Falha no login do Monitor:', error);
       throw error.response?.data?.message || 'Erro desconhecido';
@@ -104,6 +107,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('intergil_user');
     setToken(null);
     setUser(null);
+    setExpirada(null);
     delete api.defaults.headers.common['Authorization'];
     navigate('/');
   };
@@ -111,6 +115,7 @@ export const AuthProvider = ({ children }) => {
   const value = {
     user,
     token,
+    expirada,
     loading,
     error,
     iniciarSessaoAluno,

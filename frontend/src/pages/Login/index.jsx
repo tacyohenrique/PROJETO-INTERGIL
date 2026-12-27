@@ -1,8 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { IMaskInput } from 'react-imask';
 import { useAuth } from '../../context/AuthProvider';
-import { CampoSenha, EnviarAcesso, ErroAcesso, PortalAcesso, validarCampos } from '../../components/PortalAcesso';
+import { AvisoSessao, CampoSenha, EnviarAcesso, ErroAcesso, PortalAcesso, useEntrada, validarCampos } from '../../components/PortalAcesso';
 import api from '../../api';
 
 const fases = {
@@ -13,7 +13,7 @@ const fases = {
 
 export default function Login() {
   const { iniciarSessaoAluno } = useAuth();
-  const navigate = useNavigate();
+  const { destino, expirou } = useEntrada('aluno');
   const id = useId();
   const [fase, definirFase] = useState('entrar');
   const [ocupado, enviar] = useState(false);
@@ -53,11 +53,11 @@ export default function Login() {
       const resposta = fase === 'ativar' ? await api.post('/auth/primeiro-acesso/ativar', { ...campos, comprovante }) :
         await api.post('/auth/login', campos);
       iniciarSessaoAluno(resposta.data);
-      navigate('/inscricao', { replace: true });
     } catch (falha) { definirErro(falha.response?.data?.message || 'Falha na conexão. Tente novamente.'); }
     finally { enviar(false); }
   }
 
+  if (destino) return destino;
   const campos = fase === 'verificar' ? [['matricula', 'Matrícula', 'text', 'numeric', 'username', '[0-9]+'],
     ['nascimento', 'Data de nascimento']] : fase === 'ativar' ?
     [['email', 'Seu e-mail', 'email', undefined, 'email']] :
@@ -68,6 +68,7 @@ export default function Login() {
     </button>
     <nav className="portal-perfis" aria-label="Portais da equipe"><Link to="/login-monitor">Monitoria</Link><Link to="/login-admin">Gestão</Link></nav>
   </>}>
+    <AvisoSessao expirou={expirou}/>
     <form ref={formularioAtual} key={fase} className="portal-form" noValidate onSubmit={autenticar}>
       {campos.map(([nome, rotulo, tipo, inputMode, autoComplete, pattern]) => {
         const atributos = { id: id + '-' + nome, name: nome, required: true,

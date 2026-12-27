@@ -1,6 +1,6 @@
 import React, { useId, useState } from 'react';
 import TituloArmorial from '../TituloArmorial';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { FaArrowRight, FaRegEye, FaRegEyeSlash } from 'react-icons/fa';
 import { useAuth } from '../../context/AuthProvider';
 import './style.css';
@@ -12,6 +12,27 @@ const arteTitulo = {
   'Portal da gestão': 'portal-gestao',
   'Portal da monitoria': 'portal-monitoria'
 };
+
+const inicio = {
+  gestao: () => '/admin-dashboard',
+  monitor: user => user.agrTv && !user.temModalidades ? '/monitor-momentos' : '/monitor-dashboard',
+  aluno: () => '/inscricao'
+};
+
+// Quem já está com a sessão aberta segue direto. Depois de entrar, a pessoa volta para a tela em que estava.
+export function useEntrada(papel) {
+  const { user, expirada } = useAuth();
+  const { state } = useLocation();
+  const origem = [state, expirada].find(item => item?.papel === papel && item.de && !item.de.startsWith('/login'));
+  return {
+    destino: user?.role === papel ? <Navigate to={origem?.de || inicio[papel](user)} replace/> : null,
+    expirou: !user && expirada?.papel === papel
+  };
+}
+
+export function AvisoSessao({ expirou }) {
+  return <p className={expirou ? 'portal-aviso' : undefined} role="status">{expirou ? 'Sua sessão expirou. Entre de novo.' : ''}</p>;
+}
 
 export function PortalAcesso({ perfil, titulo, children, rodape }) {
   return <section className="portal-armoriar">
@@ -70,6 +91,8 @@ export function PortalEquipe({ monitor = false }) {
   const [erro, definirErro] = useState(null);
   const id = useId();
   const chave = monitor ? 'matricula' : 'nome';
+  const { destino, expirou } = useEntrada(monitor ? 'monitor' : 'gestao');
+  if (destino) return destino;
   async function autenticar(evento) {
     evento.preventDefault();
     if (ocupado) return;
@@ -85,6 +108,7 @@ export function PortalEquipe({ monitor = false }) {
   }
   return <PortalAcesso perfil={monitor ? 'Monitoria' : 'Gestão'} titulo={monitor ? 'Portal da monitoria' : 'Portal da gestão'}
     rodape={<Link to="/login">Voltar ao portal do aluno</Link>}>
+    <AvisoSessao expirou={expirou}/>
     <form className="portal-form" noValidate onSubmit={autenticar}>
       <div className="portal-campo">
         <label htmlFor={id}>{monitor ? 'Matrícula ou usuário' : 'Usuário'}</label>
