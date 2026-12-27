@@ -30,7 +30,7 @@ async function ativar(req, res) {
   catch { return res.status(401).json({ message: 'Validação expirada. Confirme a matrícula novamente.' }); }
   try {
     const aluno = await Aluno.findOneAndUpdate({ _id: dados.id, senhaHash: null, ativo: { $ne: false },
-      versaoAcesso: dados.versao }, { $set: { email, senhaHash: await bcrypt.hash(senha,12) } }, { new: true });
+      versaoAcesso: dados.versao }, { $set: { email, senhaHash: await bcrypt.hash(senha,12) } }, { returnDocument: 'after' });
     if (!aluno) return res.status(409).json({ message: 'Primeiro acesso indisponível. Volte para entrar.' });
     res.status(201).json(sessao(aluno));
   } catch (err) {

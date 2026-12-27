@@ -9,7 +9,7 @@ async function configuracao() {
   const atual = await Config.findOne().sort({ _id: 1 });
   if (atual) return atual;
   return Config.findByIdAndUpdate('000000000000000000002026', { $setOnInsert: { siteName: 'Intergil 2026', logoUrl: '/images/armoriar.png' } },
-    { new: true, upsert: true });
+    { returnDocument: 'after', upsert: true });
 }
 async function iniciarManutencao() {
   emManutencao = (await configuracao()).manutencao === true;

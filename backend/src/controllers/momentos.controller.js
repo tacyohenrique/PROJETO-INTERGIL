@@ -164,7 +164,7 @@ async function abrirAlbum(req, res) {
   const albumChave = chaveAlbum(valores);
   const filtro = { albumChave };
   const dados = { ...valores, tipo: 'foto', estado: 'rascunho', midias: [], autor: String(req.user.id), albumChave };
-  const doc = await Momento.findOneAndUpdate(filtro, { $setOnInsert: dados }, { upsert: true, new: true }).lean()
+  const doc = await Momento.findOneAndUpdate(filtro, { $setOnInsert: dados }, { upsert: true, returnDocument: 'after' }).lean()
     .catch(falha => { if (falha.code === 11000) return Momento.findOne(filtro).lean(); throw falha; });
   if (!doc) throw erro(409, 'O álbum foi alterado. Abra a coleção novamente.');
   res.json(ficha(doc, true));
@@ -179,7 +179,7 @@ async function editar(req, res) {
   const atualizacao = { $set: valores };
   if (doc.albumChave && (valores.assunto !== 'modalidade' || chaveAlbum(valores) !== doc.albumChave))
     atualizacao.$unset = { albumChave: '' };
-  const atual = await Momento.findByIdAndUpdate(doc._id, atualizacao, { new: true }).lean();
+  const atual = await Momento.findByIdAndUpdate(doc._id, atualizacao, { returnDocument: 'after' }).lean();
   if (!atual) throw erro(404, 'Publicação não encontrada.');
   res.json(ficha(atual, true));
 }
@@ -338,7 +338,7 @@ async function estado(req, res) {
     { url: { $type: 'string' }, midias: { $exists: false } }
   ] } : { ...publico };
   const valores = publicar ? { estado: 'publicado', publicadoEm: new Date() } : { estado: 'retirado' };
-  const atual = await Momento.findOneAndUpdate({ _id: id, ...filtro }, { $set: valores }, { new: true }).lean();
+  const atual = await Momento.findOneAndUpdate({ _id: id, ...filtro }, { $set: valores }, { returnDocument: 'after' }).lean();
   if (!atual) throw erro(409, publicar ? 'Confira se os arquivos estão prontos e se o Lance tem até 90 segundos.' :
     'A publicação já está fora do ar ou foi alterada.');
   await LogAcao.create({

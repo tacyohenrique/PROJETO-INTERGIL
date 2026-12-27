@@ -102,7 +102,7 @@ const addHorario = rota(async (req, res) => {
     erro(400, 'Selecione um formato dessa modalidade.');
   const horario = { _id: new mongoose.Types.ObjectId(), ...dados };
   const atualizado = await Modalidade.findByIdAndUpdate(id, { $push: { horarios: horario } },
-    { new: true, runValidators: true });
+    { returnDocument: 'after', runValidators: true });
   if (!atualizado) erro(404, 'Modalidade não encontrada.');
   await registrar(req, 'Adicionou horário de ' + atualizado.nome);
   res.status(201).json(limitarVisao(req, atualizado.toObject()));
@@ -124,7 +124,7 @@ const editarHorario = rota(async (req, res) => {
   const atualizado = await Modalidade.findOneAndUpdate({ _id: id,
     horarios: { $elemMatch: { _id: anterior._id, categoria: anterior.categoria } } },
     { $set: Object.fromEntries(Object.entries(dados).map(([campo, valor]) => ['horarios.$.' + campo, valor])) },
-    { new: true, runValidators: true });
+    { returnDocument: 'after', runValidators: true });
   if (!atualizado) erro(404, 'Horário não encontrado.');
   await registrar(req, 'Editou horário de ' + atualizado.nome);
   res.json(limitarVisao(req, atualizado.toObject()));
@@ -201,7 +201,7 @@ async function gravarLink(req, res, tipo, url, urlAnterior) {
     filtro[campo] = urlAnterior;
   }
   const modalidade = await Modalidade.findOneAndUpdate(filtro, { $set: { [campo]: url } },
-    { new: true, runValidators: true });
+    { returnDocument: 'after', runValidators: true });
   if (!modalidade) {
     if (urlAnterior !== undefined) erro(409, 'O documento mudou. Abra novamente esta página antes de remover.');
     erro(404, 'Modalidade ou formato não encontrado.');

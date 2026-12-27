@@ -41,7 +41,7 @@ router.post('/edital-modalidade', uploadGeral.single('edital'), verificarPDF, re
 router.post('/importar-alunos', require('../controllers/importacao.controller'));
 router.post('/salas/:id/logo', uploadLogo.single('logo'), async (req, res) => {
   if (!req.file) return res.sendStatus(400);
-  const sala = await require('../models/sala.model').findByIdAndUpdate(req.params.id, { logo_url: '/arquivos/' + req.file.filename }, { new: true });
+  const sala = await require('../models/sala.model').findByIdAndUpdate(req.params.id, { logo_url: '/arquivos/' + req.file.filename }, { returnDocument: 'after' });
   res.status(sala ? 200 : 404).json(sala);
 });
 

@@ -116,7 +116,7 @@ exports.createModalidade = rota(async (req, res) => {
   const novo = await alterarCatalogo(async session => {
     const ultimo = await Modalidade.findOne().sort({ _id: -1 }).select('_id').session(session).lean();
     await Controle.updateOne({ _id: 'ids-modalidades' }, { $max: { versao: ultimo?._id || 0 } }, { upsert: true, session });
-    const contador = await Controle.findByIdAndUpdate('ids-modalidades', { $inc: { versao: 1 } }, { new: true, session });
+    const contador = await Controle.findByIdAndUpdate('ids-modalidades', { $inc: { versao: 1 } }, { returnDocument: 'after', session });
     const [criado] = await Modalidade.create([{
       _id: contador.versao, slug,
       imgCarrossel: '/images/armoriar.png', imgDetalhe: '/images/armoriar.png',
@@ -151,7 +151,7 @@ exports.updateModalidade = rota(async (req, res) => {
         erro(409, 'Há inscrições que usam os formatos alterados. Mantenha o formato e a categoria de participação.');
     }
     return Modalidade.findByIdAndUpdate(id, { $set: { ...dados, ...imagens(req.files) } },
-      { new: true, runValidators: true, session });
+      { returnDocument: 'after', runValidators: true, session });
   });
   res.json({ message: 'Modalidade atualizada.', data: atualizado });
 });
