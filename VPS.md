@@ -117,6 +117,22 @@ printf '%s\n' "$senha_intergil" | docker compose exec -T api node src/edicao/cri
 unset senha_intergil
 ```
 
+## Conferir as contas da equipe
+
+Trocar a senha, desativar ou remover uma conta encerra as sessões abertas dela. Na primeira atualização com essa conferência, a Gestão e os monitores externos precisam entrar de novo.
+
+Para tirar uma conta de monitoria da lista de documentos pendentes, marque a própria conta. Use `cobrar` para desfazer.
+
+```sh
+docker compose -f compose.vps.yaml exec api node src/edicao/cobranca-documentos.js LOGIN nao-cobrar
+```
+
+Para saber se alguma conta ainda usa uma senha que já apareceu em arquivo antigo, coloque essas senhas em um arquivo privado, uma por linha. O comando mostra só o tipo e o login das contas que precisam trocar de senha.
+
+```sh
+docker compose -f compose.vps.yaml exec -T api node src/edicao/conferir-senhas.js < senhas-antigas-privado.txt
+```
+
 ## Aceite para a equipe
 
 - Em **Gestão → Inscrições**, confira os alunos por turma e o Excel. As abas são **Todos os alunos**, **Inscritos** e **Pendentes**. Os relatórios incluem matrícula e situação da inscrição.
