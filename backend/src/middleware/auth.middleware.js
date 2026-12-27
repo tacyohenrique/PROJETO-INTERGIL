@@ -2,6 +2,20 @@
 
 const jwt = require('jsonwebtoken');
 const Aluno = require('../models/aluno.model');
+const Gestao = require('../models/gestao.model');
+const { seloDaSenha } = require('../edicao/selo-sessao');
+
+// A conta precisa existir, estar ativa e ter a mesma senha de quando a sessão começou.
+async function contaValida(dados) {
+  if (dados.role === 'aluno') return dados.versaoAcesso != null && Boolean(await Aluno.exists({
+    _id: dados.id, versaoAcesso: dados.versaoAcesso, ativo: { $ne: false }, senhaHash: { $type: 'string' }
+  }));
+  if (dados.role === 'gestao') {
+    const conta = await Gestao.findOne({ _id: dados.id, ativo: { $ne: false } }).select('senha').lean();
+    return Boolean(conta) && dados.selo === seloDaSenha(conta.senha);
+  }
+  return true; // A conta do monitor é conferida em escopoMonitor.
+}
 
 // Middleware 1: Apenas checa se o token é válido
 const protect = async (req, res, next) => {
@@ -10,9 +24,7 @@ const protect = async (req, res, next) => {
   try {
     const dados = jwt.verify(token, process.env.JWT_SECRET);
     if (dados.aud || !['aluno','gestao','monitor'].includes(dados.role)) throw new Error();
-    if (dados.role === 'aluno' && (dados.versaoAcesso == null || !await Aluno.exists({
-      _id: dados.id, versaoAcesso: dados.versaoAcesso, ativo: { $ne: false }, senhaHash: { $type: 'string' }
-    }))) throw new Error();
+    if (!await contaValida(dados)) throw new Error();
     req.user = dados;
   } catch { return res.status(401).json({ message: 'Sessão expirada. Entre novamente.' }); }
   next();

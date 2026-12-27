@@ -3,6 +3,7 @@ const bcrypt = require('bcrypt');
 const Gestao = require('../models/gestao.model');
 const Monitor = require('../models/monitor.model');
 const Aluno = require('../models/aluno.model');
+const { seloDaSenha } = require('../edicao/selo-sessao');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -12,14 +13,14 @@ const loginGestao = async (req, res) => {
         const { nome, senha } = req.body;
         if (typeof nome !== 'string' || typeof senha !== 'string' || !nome || !senha) return res.status(400).json({ message: "Campos obrigatórios." });
         
-        const admin = await Gestao.findOne({ nome });
+        const admin = await Gestao.findOne({ nome, ativo: { $ne: false } });
         if (!admin) return res.status(401).json({ message: "Credenciais inválidas." });
         
         const isMatch = await bcrypt.compare(senha, admin.senha);
         if (!isMatch) return res.status(401).json({ message: "Credenciais inválidas." });
         
         const payload = { id: admin._id, nome: admin.nome, role: admin.role };
-        const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '1d' });
+        const token = jwt.sign({ ...payload, selo: seloDaSenha(admin.senha) }, JWT_SECRET, { expiresIn: '1d' });
         
         res.status(200).json({ token, user: payload });
     } catch (error) {
@@ -34,7 +35,7 @@ const loginMonitor = async (req, res) => {
         if (typeof matricula !== 'string' || !matricula.trim() || typeof senha !== 'string' || !senha || Buffer.byteLength(senha) > 72)
             return res.status(400).json({ message: 'Informe sua matrícula ou usuário e sua senha.' });
 
-        const monitor = await Monitor.findOne({ matricula: matricula.trim() }).lean();
+        const monitor = await Monitor.findOne({ matricula: matricula.trim(), ativo: { $ne: false } }).lean();
         const aluno = monitor?.alunoId && await Aluno.findOne({
             _id: monitor.alunoId, n_inscricao: monitor.matricula, ativo: { $ne: false }
         }).select('+senhaHash nome versaoAcesso').lean();
@@ -47,7 +48,8 @@ const loginMonitor = async (req, res) => {
             user.agrTv = true;
             user.temModalidades = monitor.todasModalidades === true || (monitor.modalidadesIds?.length ?? Number(Boolean(monitor.modalidadeId))) > 0;
         }
-        const sessao = aluno ? { ...user, alunoId: String(aluno._id), versaoAcesso: aluno.versaoAcesso } : user;
+        const sessao = aluno ? { ...user, alunoId: String(aluno._id), versaoAcesso: aluno.versaoAcesso } :
+            { ...user, selo: seloDaSenha(monitor.senha) };
         const token = jwt.sign(sessao, JWT_SECRET, { expiresIn: '1d' });
         res.status(200).json({ token, user });
     } catch (error) {

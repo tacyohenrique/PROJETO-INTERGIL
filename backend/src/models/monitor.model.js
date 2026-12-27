@@ -16,6 +16,7 @@ const monitorSchema = new mongoose.Schema(
             required() { return !this.alunoId; },
         },
         alunoId: { type: mongoose.Schema.Types.ObjectId, ref: 'Aluno' },
+        ativo: { type: Boolean, default: true },
         agrTv: { type: Boolean, default: false },
         todasModalidades: { type: Boolean, default: false },
         modalidadeId: {

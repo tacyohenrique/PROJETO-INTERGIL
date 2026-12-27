@@ -2,6 +2,7 @@ const { unlink } = require('node:fs/promises');
 const mongoose = require('mongoose');
 const Modalidade = require('../models/modalidade.model');
 const Monitor = require('../models/monitor.model');
+const { seloDaSenha } = require('../edicao/selo-sessao');
 const Aluno = require('../models/aluno.model');
 const LogAcao = require('../models/logAcao.model');
 const Inscricao = require('../models/inscricao.model');
@@ -25,14 +26,14 @@ function rota(fn) {
 }
 
 async function escopoMonitor(req, res, next) {
-  const monitor = await Monitor.findById(req.user.id)
-    .select('modalidadesIds modalidadeId restricoesFormato alunoId matricula agrTv todasModalidades').lean();
+  const monitor = await Monitor.findOne({ _id: req.user.id, ativo: { $ne: false } })
+    .select('senha modalidadesIds modalidadeId restricoesFormato alunoId matricula agrTv todasModalidades').lean();
   if (!monitor) return res.status(401).json({ message: 'Sessão expirada. Entre novamente.' });
   if (monitor.alunoId && (req.user.alunoId !== String(monitor.alunoId) || req.user.versaoAcesso == null ||
       !await Aluno.exists({ _id: monitor.alunoId, n_inscricao: monitor.matricula,
         versaoAcesso: req.user.versaoAcesso, ativo: { $ne: false }, senhaHash: { $type: 'string' } })))
     return res.status(401).json({ message: 'Sessão expirada. Entre novamente.' });
-  if (!monitor.alunoId && req.user.alunoId)
+  if (!monitor.alunoId && (req.user.alunoId || req.user.selo !== seloDaSenha(monitor.senha)))
     return res.status(401).json({ message: 'Sessão expirada. Entre novamente.' });
   let ids = monitor.modalidadesIds;
   if (!ids && monitor.modalidadeId) {

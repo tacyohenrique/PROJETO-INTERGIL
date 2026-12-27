@@ -10,6 +10,7 @@ const gestaoSchema = new mongoose.Schema(
             type: String,
             required: true,
         },
+        ativo: { type: Boolean, default: true },
         role: {
             type: String,
             default: 'gestao',
