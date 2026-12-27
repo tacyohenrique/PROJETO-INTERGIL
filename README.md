@@ -27,3 +27,5 @@ Rode `node --test backend/test/*.test.js` para conferir as regras de inscrição
 | Push ou execução manual em develop | Sim | Após sucesso |
 
 Antes de promover alterações, atualize as referências com `git fetch origin`. Confira os commits exclusivos com `git log --left-right --oneline origin/main...origin/develop` e compare os arquivos com `git diff --stat origin/main origin/develop`. Revise especialmente o proxy da API, a configuração do Compose e a pontuação. Abra um PR para main com as mudanças revisadas e acompanhe a CI.
+
+[Trello público](https://trello.com/b/yTHuUKMU)
