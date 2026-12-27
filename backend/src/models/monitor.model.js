@@ -19,6 +19,7 @@ const monitorSchema = new mongoose.Schema(
         ativo: { type: Boolean, default: true },
         agrTv: { type: Boolean, default: false },
         todasModalidades: { type: Boolean, default: false },
+        naoCobrarDocumentos: { type: Boolean, default: false },
         modalidadeId: {
             type: String,
         },

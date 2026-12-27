@@ -14,7 +14,7 @@ test('edital geral cobre todos os formatos e editais individuais cobrem os seus 
     { nome: 'Só feminino', modalidadesIds: [3], restricoesFormato: [{ modalidadeId: 3, formatos: ['Feminino'] }] },
     { nome: 'Só masculino', modalidadesIds: [3], restricoesFormato: [{ modalidadeId: 3, formatos: ['Masculino'] }] },
     { nome: 'Acesso integral', todasModalidades: true, modalidadesIds: [3] },
-    { nome: 'Tacyo', matricula: '3711533', modalidadesIds: [3] },
+    { nome: 'Conta de apoio', naoCobrarDocumentos: true, modalidadesIds: [3] },
     { nome: 'Monitor legado', modalidadeId: 'dama' }
   ];
   assert.deepEqual(listarDocumentosPendentes(modalidades, monitores, 'edital').map(({ modalidade, formatos }) => ({ modalidade, formatos })), [
@@ -37,7 +37,7 @@ test('chaveamentos usam seus próprios campos e respeitam a atribuição por for
   const monitores = [
     { nome: 'Monitor masculino', modalidadesIds: [1], restricoesFormato: [{ modalidadeId: 1, formatos: ['Masculino'] }] },
     { nome: 'Monitora feminina', modalidadesIds: [1], restricoesFormato: [{ modalidadeId: 1, formatos: ['Feminino'] }] },
-    { nome: 'Conta global', matricula: '3711533', modalidadesIds: [1], todasModalidades: true }
+    { nome: 'Conta global', modalidadesIds: [1], todasModalidades: true }
   ];
   assert.deepEqual(listarDocumentosPendentes(modalidades, monitores, 'chaveamento'), [{
     modalidade: 'Futsal', categoria: 'Outras modalidades', formatos: [{ nome: 'Masculino', monitores: ['Monitor masculino'] }]

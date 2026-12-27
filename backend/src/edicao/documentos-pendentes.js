@@ -11,7 +11,7 @@ function listarDocumentosPendentes(modalidades, monitores, tipo) {
   const responsaveis = new Map();
   const porSlug = new Map(modalidades.map(modalidade => [modalidade.slug, modalidade._id]));
   for (const monitor of monitores) {
-    if (monitor.todasModalidades || monitor.matricula === '3711533') continue;
+    if (monitor.todasModalidades || monitor.naoCobrarDocumentos) continue;
     const legado = monitor.modalidadeId;
     const ids = monitor.modalidadesIds ?? (legado ? [porSlug.get(legado) ?? Number(legado)] : []);
     for (const id of new Set(ids.slice(0, 3))) {
