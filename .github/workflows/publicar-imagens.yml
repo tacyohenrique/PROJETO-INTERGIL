@@ -2,7 +2,7 @@ name: Verificar e publicar imagens do Intergil
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, 'correcao/**']
   pull_request:
     branches: [develop]
   workflow_dispatch:
@@ -40,6 +40,7 @@ jobs:
           docker compose exec -T api node - < backend/test/pontuacao.integracao.cjs
           docker compose exec -T api node - < backend/test/momentos.integracao.cjs
           docker compose exec -T api node - < backend/test/punicoes.integracao.cjs
+          docker compose exec -T api node - < backend/test/sessao-equipe.integracao.cjs
           MONGO_URI=mongodb+srv://exemplo.invalid/intergil2026 INTERGIL_VERSAO="$GITHUB_SHA" docker compose -f compose.vps.yaml config --quiet
 
       - name: Guardar imagens verificadas
