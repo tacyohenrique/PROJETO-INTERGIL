@@ -24,6 +24,7 @@ import MeuPerfil from './pages/MeuPerfil';
 import Ranking from './pages/Ranking';
 import Extrato from './pages/Ranking/Extrato';
 import Resultados from './pages/Resultados';
+import NaoEncontrada from './pages/NaoEncontrada';
 
 // === Páginas Admin ===
 import AdminDashboard from './pages/AdminDashboard'; 
@@ -121,6 +122,7 @@ function App() {
             <Route path="/meu-perfil" element={<MeuPerfil />} />
             <Route path="/inscricao" element={<Inscricao />} />
           </Route>
+          <Route path="*" element={<NaoEncontrada />} />
         </Route>
 
         {/* === ÁREA ADMIN (SEM HEADER/FOOTER PÚBLICO) === */}
