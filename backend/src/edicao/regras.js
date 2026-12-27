@@ -36,7 +36,7 @@ function validar(ficha, codigos) {
     if (itens.length > mod.maxEscolhas) recusar(`Confira o limite de escolhas em ${mod.nome}.`);
     for (const op of itens) {
       grupos.add(op.grupo);
-      escolhas.push({ ...op, slug: mod.slug });
+      escolhas.push({ ...op, slug: mod.slug, modalidade: mod.nome });
     }
   }
   if (escolhas.length !== codigos.length) recusar('Uma das opções não está disponível para este aluno.');
@@ -44,4 +44,5 @@ function validar(ficha, codigos) {
     recusar(`Escolha de ${ficha.minimo} a ${ficha.maximo} modalidades.`);
   return { escolhas, total: grupos.size };
 }
-module.exports = { fim, ficha, validar, recusar, chaveTurma };
+const nomeDaVaga = ({ modalidade, nome }) => nome === modalidade ? modalidade : `${modalidade} (${nome})`;
+module.exports = { fim, ficha, validar, recusar, chaveTurma, nomeDaVaga };

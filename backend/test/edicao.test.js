@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ficha, validar, fim } = require('../src/edicao/regras');
+const { ficha, validar, fim, nomeDaVaga } = require('../src/edicao/regras');
 const { modalidades, salas } = require('../src/edicao/catalogo');
 const { formatosDePodio, movimentosIniciais } = require('../src/edicao/pontuacao');
 const aluno = { turma: '1° A ADM', sexo: 'M' };
@@ -94,4 +94,15 @@ test('turmas únicas e encerramento à meia-noite em Pernambuco', () => {
   assert.equal(new Set(salas.map(s => s.turma)).size,12);
   assert.equal(new Set(salas.map(s => s.logo_url)).size,12);
   assert.equal(new Date(fim).toISOString(), '2026-12-03T03:00:00.000Z');
+});
+test('a vaga que acabou aparece com o nome da modalidade no site', () => {
+  const nomes = codigos => validar(escolhas, codigos).escolhas.map(nomeDaVaga);
+  for (const nome of nomes(['103-0', '101-0'])) assert.doesNotMatch(nome, /futmesa|futsal/);
+  const internos = new Set(modalidades.filter(mod => mod.slug !== mod.nome).map(mod => mod.slug));
+  for (const mod of escolhas.modalidades) for (const op of mod.opcoes) {
+    const nome = nomeDaVaga({ ...op, modalidade: mod.nome });
+    assert(nome.startsWith(mod.nome) && !internos.has(nome.split(' (')[0]), nome);
+  }
+  assert.equal(nomeDaVaga({ modalidade: 'Dominó', nome: 'Dominó' }), 'Dominó');
+  assert.equal(nomeDaVaga({ modalidade: 'Street Fight', nome: 'Masculino' }), 'Street Fight (Masculino)');
 });

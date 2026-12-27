@@ -4,7 +4,7 @@ const Aluno = require('../models/aluno.model');
 const Modalidade = require('../models/modalidade.model');
 const { randomUUID } = require('node:crypto');
 const { Controle } = require('../edicao/iniciar');
-const { fim, ficha, validar, recusar, chaveTurma } = require('../edicao/regras');
+const { fim, ficha, validar, recusar, chaveTurma, nomeDaVaga } = require('../edicao/regras');
 
 async function buscarAluno(id, session = null) {
   const aluno = await Aluno.findOne({ _id: id, ativo: { $ne: false } }).session(session).lean();
@@ -52,7 +52,7 @@ const criarInscricao = rota(async (req, res) => {
     const ocupadas = await contagem(origem, session);
     for (const op of escolhas) {
       if (op.limite != null && (ocupadas[op.codigo] || 0) >= op.limite)
-        recusar(`As vagas de ${op.slug} (${op.nome}) acabaram. Atualize suas escolhas.`);
+        recusar(`As vagas de ${nomeDaVaga(op)} acabaram. Atualize suas escolhas.`);
     }
     const [registro] = await Inscricao.create([{ aluno: aluno._id, modalidades: req.body.modalidades,
       pontuacaoTotal: total, turmaOrigem: origem }], { session });
