@@ -3,6 +3,7 @@ import TituloArmorial from '../../components/TituloArmorial';
 import { Link } from 'react-router-dom';
 import { FaArrowRight, FaCalendarCheck, FaRightFromBracket, FaUser } from 'react-icons/fa6';
 import { useAuth } from '../../context/AuthProvider';
+import { useConfig } from '../../context/ConfigContext';
 import api from '../../api';
 import './style.css';
 
@@ -26,6 +27,9 @@ function agruparEscolhas(codigos, modalidades) {
 
 export default function MeuPerfil() {
   const { user, logout } = useAuth();
+  const { config } = useConfig();
+  const prazo = Date.parse(config.fimInscricoes);
+  const [encerrado, setEncerrado] = useState(() => Date.now() >= prazo);
   const [dados, setDados] = useState({ status: 'carregando' });
   const [tentativa, repetir] = useState(0);
   const [cancelando, setCancelando] = useState(false);
@@ -54,6 +58,14 @@ export default function MeuPerfil() {
     carregar();
     return () => consulta.abort();
   }, [user, tentativa]);
+
+  useEffect(() => {
+    const conferir = () => setEncerrado(Date.now() >= prazo);
+    conferir();
+    const intervalo = window.setInterval(conferir, 15000);
+    return () => window.clearInterval(intervalo);
+  }, [prazo]);
+  useEffect(() => { if (encerrado && !cancelando) dialogo.current?.close(); }, [encerrado, cancelando]);
 
   async function cancelar() {
     if (cancelando) return;
@@ -115,9 +127,11 @@ export default function MeuPerfil() {
           <strong>{item.nome}</strong>
           {item.formatos.length > 0 && <span>{item.formatos.join(' · ')}</span>}
         </li>)}</ul>
-        <button className="perfil-cancelar" type="button" onClick={() => {
+        {encerrado ? <p className="perfil-prazo" role="status">
+          O prazo para cancelar a inscrição terminou. Se houver algum problema, procure a Gestão do Intergil.
+        </p> : <button className="perfil-cancelar" type="button" onClick={() => {
           setErro(''); dialogo.current.showModal();
-        }}>Cancelar inscrição</button>
+        }}>Cancelar inscrição</button>}
       </>}
     </section>
     <dialog className="perfil-dialogo" ref={dialogo} aria-labelledby="perfil-cancelar-titulo"

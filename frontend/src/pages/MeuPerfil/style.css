@@ -98,6 +98,7 @@
 .perfil-sair { color: var(--arm-papel); background: transparent; border-color: #67718c; }
 .perfil-sair:hover { border-color: var(--arm-laranja); color: var(--arm-laranja); }
 .perfil-cancelar { color: #802b2a; background: transparent; border-color: #a66356; }
+.perfil-inscricao > .perfil-prazo { padding: 10px 12px; border-left: 3px solid #a66356; background: #fff3d8; font-size: .9rem; }
 .perfil-cancelar:hover { background: #f1d5c1; }
 .perfil-secundaria { color: var(--arm-papel); background: var(--arm-tinta); }
 .perfil-dialogo button:disabled { opacity: .6; cursor: default; }
