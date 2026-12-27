@@ -1,5 +1,7 @@
 # Intergil
 
+**Português** · [English](README.en.md)
+
 Aplicação para organizar os jogos interclasses. A equipe de gestão acompanha inscrições, equipes e punições. O painel reúne modalidades, resultados e classificação.
 
 ## Executar localmente
