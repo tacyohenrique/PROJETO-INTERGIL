@@ -116,7 +116,7 @@ async function iniciar() {
       const provas = { $size: { $setIntersection: [registros, codigos] } };
       await Inscricao.collection.updateMany({ modalidades: { $in: codigos }, pontuacaoTotal: { $gte: 1 },
         $expr: { $gt: [provas, 1] } },
-      [{ $set: { pontuacaoTotal: { $add: ['$pontuacaoTotal', { $subtract: [provas, 1] }] } } }], { session, updatePipeline: true });
+      [{ $set: { pontuacaoTotal: { $add: ['$pontuacaoTotal', { $subtract: [provas, 1] }] } } }], { session });
     }
     await Controle.create([{ _id: 'atletismo-provas-independentes-2026' }], { session });
   });
