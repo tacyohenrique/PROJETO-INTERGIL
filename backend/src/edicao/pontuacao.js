@@ -6,9 +6,28 @@ const vencedorasTaca = new Set(['1ADS', '3ADS', '2BDS']);
 const semCamisa = new Set(['3ADS', '2BDS']);
 
 function formatosDePodio(modalidade) {
+  if (modalidade.slug === 'kata') {
+    // O pódio já publicado e seus pontos usam a chave Karatê.
+    return [{ chave: 'Karatê', nome: 'Geral', geral: true }];
+  }
+  if (modalidade.slug === 'cubo-magico') {
+    return [
+      { chave: chaveGeral, nome: 'Iniciante' },
+      { chave: 'Intermediário', nome: 'Intermediário' }
+    ];
+  }
   const opcoes = modalidade.submodalidades || [];
-  if (opcoes.length < 2) return [{ chave: chaveGeral, nome: 'Geral' }];
-  return opcoes.map(({ nome, isPrincipal }) => ({ chave: nome, nome, principal: isPrincipal === true }))
+  const futmesa = modalidade.slug === 'futmesa' && opcoes.some(opcao => opcao.nome === 'Individual');
+  if (!futmesa && opcoes.length < 2) return [{ chave: chaveGeral, nome: 'Geral', geral: true }];
+  return opcoes.flatMap(({ nome, isPrincipal }) => {
+    const formato = { chave: nome, nome, principal: isPrincipal === true };
+    if (!futmesa || nome !== 'Individual') return [formato];
+    // A chave antiga já é usada pelo pódio masculino e por seus lançamentos no ranking.
+    return [
+      { ...formato, nome: 'Individual · Masculino' },
+      { ...formato, chave: 'Individual · Feminino', nome: 'Individual · Feminino' }
+    ];
+  })
     .sort((a, b) => Number(b.principal) - Number(a.principal));
 }
 
