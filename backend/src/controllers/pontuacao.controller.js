@@ -2,9 +2,11 @@ const mongoose = require('mongoose');
 const Sala = require('../models/sala.model');
 const Modalidade = require('../models/modalidade.model');
 const Podio = require('../models/podio.model');
+const Punicao = require('../models/punicao.model');
 const LogAcao = require('../models/logAcao.model');
 const { Controle } = require('../edicao/iniciar');
-const { formatosDePodio, pontosPorLugar, chaveGeral } = require('../edicao/pontuacao');
+const { formatosDePodio, pontosPorLugar } = require('../edicao/pontuacao');
+const { nomeNivel } = require('../edicao/punicoes');
 const { configuracao } = require('./config.controller');
 
 const camposSala = 'nome turma logo_url pontos';
@@ -49,7 +51,7 @@ async function consultarResultados(admin = false) {
   const porChave = new Map(podios.map(item => [item._id, item]));
   const lista = modalidades.map(({ submodalidades, ...mod }) => ({
     ...mod,
-    formatos: formatosDePodio({ submodalidades }).map(formato => {
+    formatos: formatosDePodio({ slug: mod.slug, submodalidades }).map(formato => {
       const podio = porChave.get(`${mod._id}:${formato.chave}`);
       return { ...formato, versao: podio?.versao || 0,
         posicoes: (podio?.posicoes || vazias).map(id => id ? salasPorId.get(String(id)) || null : null) };
@@ -69,12 +71,30 @@ exports.rankingPublico = rota(async (_req, res) => {
 exports.extratoPublico = rota(async (req, res) => {
   await exigirRankingVisivel();
   validarSalaId(req.params.id);
-  const sala = await Sala.findById(req.params.id).select(camposSala + ' movimentosPontuacao').lean();
+  // Lê o saldo e as punições no mesmo instante, inclusive durante um recálculo.
+  const [sala] = await Sala.aggregate([
+    { $match: { _id: new mongoose.Types.ObjectId(req.params.id) } },
+    { $lookup: {
+      from: Punicao.collection.name,
+      localField: '_id',
+      foreignField: 'sala',
+      pipeline: [{ $project: { nivel: 1, quantidade: 1, pontosDescontados: 1, createdAt: 1 } }],
+      as: 'punicoes'
+    } },
+    { $project: { nome: 1, turma: 1, logo_url: 1, pontos: 1, movimentosPontuacao: 1, punicoes: 1 } }
+  ]).readConcern('snapshot');
   if (!sala) falha(404, 'Sala não encontrada.');
-  const { movimentosPontuacao = [], ...resumo } = sala;
+  const { movimentosPontuacao = [], punicoes, ...resumo } = sala;
   const movimentos = movimentosPontuacao.map(({ _id, motivo, pontos, registradoEm, colocacao }) => ({
     _id, motivo, pontos, registradoEm, colocacao
-  })).sort((a, b) => new Date(b.registradoEm) - new Date(a.registradoEm));
+  }));
+  for (const { _id, nivel, quantidade, pontosDescontados, createdAt } of punicoes) {
+    movimentos.push({
+      _id, tipo: 'punicao', motivo: `Punição ${nomeNivel(nivel).toLowerCase()}`,
+      pontos: -pontosDescontados, registradoEm: createdAt, quantidade
+    });
+  }
+  movimentos.sort((a, b) => new Date(b.registradoEm) - new Date(a.registradoEm));
   const adicionados = movimentos.reduce((total, item) => total + Math.max(0, item.pontos), 0);
   const descontados = movimentos.reduce((total, item) => total - Math.min(0, item.pontos), 0);
   res.json({ sala: resumo, adicionados, descontados, movimentos });
@@ -123,7 +143,8 @@ exports.salvarPodio = rota(async (req, res) => {
     await Controle.updateOne({ _id: 'vagas' }, { $inc: { versao: 1 } }, { session });
     const modalidade = await Modalidade.findById(modalidadeId).session(session).lean();
     if (!modalidade) falha(404, 'Modalidade não encontrada.');
-    if (!formatosDePodio(modalidade).some(item => item.chave === formato)) falha(400, 'Selecione um formato dessa modalidade.');
+    const formatoSelecionado = formatosDePodio(modalidade).find(item => item.chave === formato);
+    if (!formatoSelecionado) falha(400, 'Selecione um formato dessa modalidade.');
     const id = `${modalidadeId}:${formato}`;
     const anterior = await Podio.findById(id).session(session).lean();
     const antigasPosicoes = (anterior?.posicoes || vazias).map(posicao => posicao ? String(posicao) : null);
@@ -132,6 +153,7 @@ exports.salvarPodio = rota(async (req, res) => {
     const ids = [...new Set([...antigasPosicoes, ...novasPosicoes].filter(Boolean))];
     const salas = await Sala.find({ _id: { $in: ids } }).session(session);
     if (salas.length !== ids.length) falha(400, 'Uma das salas selecionadas não existe mais.');
+    const motivo = formatoSelecionado.geral ? modalidade.nome : `${modalidade.nome} · ${formatoSelecionado.nome}`;
     const lugares = (lista, sala) => lista.flatMap((posicao, i) => posicao === String(sala._id) ? [i] : []);
     for (const sala of salas) {
       const antes = lugares(antigasPosicoes, sala);
@@ -139,7 +161,6 @@ exports.salvarPodio = rota(async (req, res) => {
       if (antes.join() === depois.join()) continue;
       const movimentos = sala.movimentosPontuacao || [];
       const descontar = movimentos.filter(item => item.podio === id).reduce((total, item) => total + item.pontos, 0);
-      const motivo = formato === chaveGeral ? modalidade.nome : `${modalidade.nome} · ${formato}`;
       const novos = depois.map(i => ({ podio: id, colocacao: i + 1, pontos: pontosPorLugar[i] || 0, motivo })).filter(item => item.pontos);
       const total = sala.pontos - descontar + novos.reduce((soma, item) => soma + item.pontos, 0);
       if (!Number.isSafeInteger(total)) falha(400, 'A pontuação final é grande demais.');
@@ -148,7 +169,7 @@ exports.salvarPodio = rota(async (req, res) => {
       await sala.save({ session });
     }
     await Podio.updateOne({ _id: id }, { $set: { modalidadeId, formato, posicoes: novasPosicoes, versao: versao + 1 } }, { upsert: true, session });
-    await registrar(req, `Atualizou o pódio de ${modalidade.nome}${formato === chaveGeral ? '' : ` · ${formato}`}.`, session);
+    await registrar(req, `Atualizou o pódio de ${motivo}.`, session);
   });
   res.json(await consultarResultados(true));
 });

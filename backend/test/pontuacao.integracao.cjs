@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 const Gestao = require('/app/src/models/gestao.model');
+const Podio = require('/app/src/models/podio.model');
+const Sala = require('/app/src/models/sala.model');
 
 let token;
 async function chamar(url, metodo = 'GET', dados, protegido = false) {
@@ -88,6 +90,82 @@ async function testar() {
   } finally { assert.equal((await chamar('/admin/config', 'PUT', { manutencao: false }, true))[0], 200); }
   assert.equal((await chamar('/config'))[1].manutencao, false);
   assert.equal((await chamar('/modalidades'))[0], 200);
+
+  // Reproduz o pódio e o crédito que já existiam antes da separação.
+  await Podio.create({ _id: '103:Individual', modalidadeId: 103, formato: 'Individual',
+    posicoes: [Olympus._id, null, Olympus._id], versao: 4 });
+  await Sala.updateOne({ _id: Olympus._id }, { $inc: { pontos: 600 }, $push: { movimentosPontuacao: { $each: [
+    { podio: '103:Individual', colocacao: 1, pontos: 500, motivo: 'Futmesa · Individual' },
+    { podio: '103:Individual', colocacao: 3, pontos: 100, motivo: 'Futmesa · Individual' }
+  ] } } });
+  const formatosFutmesa = dados => dados.modalidades.find(mod => mod.slug === 'futmesa').formatos;
+  const [, gestao] = await chamar('/admin/pontuacao', 'GET', undefined, true);
+  const formatos = formatosFutmesa(gestao);
+  assert.deepEqual(formatos.map(item => item.nome), [
+    'Individual · Masculino', 'Individual · Feminino', 'Dupla · Masculino', 'Dupla · Feminino'
+  ]);
+  assert.deepEqual(formatos[0].posicoes.map(sala => sala?._id || null), [Olympus._id, null, Olympus._id]);
+  assert.equal(formatos[0].versao, 4);
+  assert.deepEqual(formatos[1].posicoes, [null, null, null]);
+  assert.equal((await extrato()).sala.pontos, 1650);
+
+  const salvarFutmesa = (formato, posicoes, versao) => chamar('/admin/pontuacao/podios/103', 'PUT', {
+    formato, posicoes, versao
+  }, true);
+  assert.equal((await salvarFutmesa(formatos[1].chave, [Olympus._id, null, null], 0))[0], 200);
+  assert.equal((await extrato()).sala.pontos, 2150);
+  assert.equal((await salvarFutmesa(formatos[0].chave, [null, Olympus._id, null], 4))[0], 200);
+  const corrigido = await extrato();
+  assert.equal(corrigido.sala.pontos, 1850);
+  assert.deepEqual(corrigido.movimentos.filter(item => item.motivo.startsWith('Futmesa')).map(item => [item.motivo, item.pontos]).sort(), [
+    ['Futmesa · Individual · Feminino', 500], ['Futmesa · Individual · Masculino', 300]
+  ]);
+  const [, publicos] = await chamar('/resultados/modalidades');
+  assert.deepEqual(formatosFutmesa(publicos).slice(0, 2).map(item => item.posicoes.map(sala => sala?.nome || null)), [
+    [null, 'Olympus', null], ['Olympus', null, null]
+  ]);
+  assert.equal((await salvarFutmesa(formatos[1].chave, [null, null, null], 1))[0], 200);
+  assert.equal((await salvarFutmesa(formatos[0].chave, [null, null, null], 5))[0], 200);
+  assert.equal((await extrato()).sala.pontos, 1050);
+  const formatoDe = (dados, slug) => dados.modalidades.find(mod => mod.slug === slug).formatos;
+  const posicoesDe = formato => formato.posicoes.map(sala => sala?._id || null);
+  const salvarPodio = (id, formato, posicoes, versao) => chamar('/admin/pontuacao/podios/' + id, 'PUT', {
+    formato, posicoes, versao
+  }, true);
+
+  // Pódio de Kata lançado na antiga categoria Karatê.
+  await Podio.create({ _id: '115:Karatê', modalidadeId: 115, formato: 'Karatê',
+    posicoes: vencedor, versao: 2 });
+  await Sala.updateOne({ _id: Olympus._id }, { $inc: { pontos: 500 }, $push: { movimentosPontuacao: {
+    podio: '115:Karatê', colocacao: 1, pontos: 500, motivo: 'Kata · Karatê'
+  } } });
+  const [, antes] = await chamar('/resultados/modalidades');
+  const kata = formatoDe(antes, 'kata');
+  assert.equal(kata.length, 1);
+  assert.equal(kata[0].geral, true);
+  assert.equal(kata[0].versao, 2);
+  assert.deepEqual(posicoesDe(kata[0]), vencedor);
+  assert.equal((await extrato()).sala.pontos, 1550);
+  assert.equal((await salvarPodio(115, 'Judô', vencedor, 0))[0], 400);
+  assert.equal((await salvarPodio(115, kata[0].chave, [null, Olympus._id, null], 2))[0], 200);
+  const depoisKata = await extrato();
+  assert.equal(depoisKata.sala.pontos, 1350);
+  assert.deepEqual(depoisKata.movimentos.filter(item => item.motivo.startsWith('Kata')).map(item => [item.motivo, item.pontos]), [
+    ['Kata', 300]
+  ]);
+
+  const cubo = formatoDe(antes, 'cubo-magico');
+  assert.deepEqual(cubo.map(item => item.nome), ['Iniciante', 'Intermediário']);
+  assert(cubo.every(item => item.posicoes.every(posicao => posicao === null)));
+  assert.equal((await salvarPodio(120, cubo[0].chave, vencedor, 0))[0], 200);
+  assert.equal((await salvarPodio(120, cubo[1].chave, [null, null, Olympus._id], 0))[0], 200);
+  const [, depois] = await chamar('/resultados/modalidades');
+  assert.deepEqual(formatoDe(depois, 'cubo-magico').map(posicoesDe), [vencedor, [null, null, Olympus._id]]);
+  const depoisCubo = await extrato();
+  assert.equal(depoisCubo.sala.pontos, 1950);
+  assert.deepEqual(depoisCubo.movimentos.filter(item => item.motivo.startsWith('Cubo mágico')).map(item => [item.motivo, item.pontos]).sort(), [
+    ['Cubo mágico · Iniciante', 500], ['Cubo mágico · Intermediário', 100]
+  ]);
   console.log('Bônus iniciais, pódios por formato, correções, versão concorrente, motivos e ocultação conferidos.');
 }
 
