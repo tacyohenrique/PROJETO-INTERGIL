@@ -62,7 +62,7 @@ async function testar() {
   const basquete = documentos.dados[0];
   assert.equal(basquete.permiteGeral, false);
   assert.deepEqual(basquete.submodalidades.map(item => item.nome), ['3×3 · Masculino', '3×3 · Feminino']);
-  const horario = { modId: 107, data: '03/12/2026', horario: '15h', local: 'Quadra de teste' };
+  const horario = { modId: 107, data: '2026-12-03', inicio: '15:00', fim: '16:00', local: 'Quadra de teste' };
   const externo = await entrarMonitor(fora.matricula);
   assert.equal(externo.status, 200);
   const geral = await chamar('/monitor/horarios', 'POST', { ...horario, categoria: 'Geral' }, externo.dados.token);
@@ -70,11 +70,15 @@ async function testar() {
   const horarioGeral = geral.dados.horarios.find(item => item.local === horario.local)._id;
   assert.equal((await chamar('/monitor/horarios/107/' + horarioGeral, 'DELETE', undefined, token)).status, 404);
   assert.equal((await chamar('/monitor/horarios', 'POST', { ...horario, categoria: 'Geral' }, token)).status, 403);
-  const formato = await chamar('/monitor/horarios', 'POST', { ...horario, categoria: '3×3 · Masculino' }, token);
+  const jogo = { ...horario, categoria: '3×3 · Masculino' };
+  assert.equal((await chamar('/monitor/horarios', 'POST', { ...jogo, data: '2026-02-30' }, token)).status, 400);
+  assert.equal((await chamar('/monitor/horarios', 'POST', { ...jogo, inicio: '25:00' }, token)).status, 400);
+  assert.equal((await chamar('/monitor/horarios', 'POST', jogo, token)).status, 409);
+  const formato = await chamar('/monitor/horarios', 'POST', { ...jogo, confirmarChoque: true }, token);
   assert.equal(formato.status, 201);
   const horarioFormato = formato.dados.horarios.find(item => item.local === horario.local)._id;
   assert.equal((await chamar('/monitor/horarios/107/' + horarioFormato, 'PUT', {
-    ...horario, categoria: '3×3 · Feminino'
+    ...horario, confirmarChoque: true, categoria: '3×3 · Feminino'
   }, token)).status, 200);
   assert.equal((await chamar('/monitor/horarios/107/' + horarioFormato, 'DELETE', undefined, token)).status, 200);
   for (const [modId, subNome, esperado] of [[107, 'Geral', 403], [107, '5×5 masculino', 403],

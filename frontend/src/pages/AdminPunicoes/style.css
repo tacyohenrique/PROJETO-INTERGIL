@@ -23,13 +23,13 @@
 
 /* Contadores −/+ */
 .gestao-punicoes .punicao-contadores {
-  display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
 }
 .gestao-punicoes .punicao-contador {
   display: grid; gap: 10px; padding: 11px 12px 12px; border: 1px solid #57617e; border-top: 3px solid var(--nivel);
   border-radius: 6px; background: var(--painel-campo);
 }
-.gestao-punicoes .punicao-contador-nome { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-weight: 700; color: var(--arm-papel); }
+.gestao-punicoes .punicao-contador-nome { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; font-weight: 700; color: var(--arm-papel); }
 .gestao-punicoes .punicao-contador-nome small { font-weight: 400; color: var(--text-secondary); font-size: .74rem; white-space: nowrap; }
 .gestao-punicoes .punicao-contador-controles { display: grid; grid-template-columns: 42px minmax(0, 1fr) 42px; gap: 6px; }
 .painel-equipe #painel-conteudo .gestao-punicoes .punicao-contador-controles button {
@@ -38,7 +38,7 @@
 }
 .painel-equipe #painel-conteudo .gestao-punicoes .punicao-contador-controles button:hover:enabled { background: var(--nivel); color: #171b2d; }
 .painel-equipe #painel-conteudo .gestao-punicoes .punicao-contador-controles input {
-  width: 100%; text-align: center; font-weight: 700; font-size: 1.05rem; -moz-appearance: textfield; appearance: textfield;
+  width: 100%; min-width: 0; padding-inline: 0; text-align: center; font-weight: 700; font-size: 1.05rem; -moz-appearance: textfield; appearance: textfield;
 }
 .gestao-punicoes input[type=number]::-webkit-inner-spin-button,
 .gestao-punicoes input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

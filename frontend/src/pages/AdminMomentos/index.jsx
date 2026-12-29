@@ -5,6 +5,7 @@ import api, { assetURL } from '../../api';
 import ArquivoCampo from '../../components/ArquivoCampo';
 import { validarCampos } from '../../components/PortalAcesso';
 import { useAuth } from '../../context/AuthProvider';
+import { aguardarVez } from './aguardarVez.mjs';
 import './style.css';
 
 const rota = '/equipe/momentos';
@@ -187,25 +188,27 @@ function PainelMomentos() {
   async function enviar() {
     const controller = new AbortController();
     abortar.current = controller;
+    const aguardar = enviar => aguardarVez(enviar, controller.signal,
+      espera => definirEnvio(atual => atual && ({ ...atual, espera })));
     let feitos = 0;
     definirErro(''); avisar('');
     try {
       for (const arquivo of arquivos) {
         definirEnvio({ nome: arquivo.name, posicao: feitos + 1, total: arquivos.length, porcentagem: 0 });
         const base = rota + '/' + idAtual + '/envios';
-        const { data: inicio } = await api.post(base, {
+        const { data: inicio } = await aguardar(() => api.post(base, {
           nome: arquivo.name, bytes: arquivo.size, alteradoEm: arquivo.lastModified
-        }, { signal: controller.signal });
+        }, { signal: controller.signal }));
         let recebido = inicio.recebido;
         while (recebido < arquivo.size) {
           const trecho = arquivo.slice(recebido, recebido + tamanhoTrecho);
-          const { data } = await api.put(base + '/' + inicio.midia, trecho, {
+          const { data } = await aguardar(() => api.put(base + '/' + inicio.midia, trecho, {
             headers: { 'Content-Type': 'application/octet-stream', 'Upload-Offset': recebido },
             signal: controller.signal,
             onUploadProgress: e => definirEnvio(atual => atual && ({
               ...atual, porcentagem: Math.round(100 * (recebido + e.loaded) / arquivo.size)
             }))
-          });
+          }));
           recebido = data.recebido;
         }
         feitos += 1;
@@ -213,7 +216,8 @@ function PainelMomentos() {
       avisar('Arquivos enviados para processamento. Você já pode preparar outra publicação.');
     } catch (falha) {
       definirErro(controller.signal.aborted ? 'Envio pausado. Envie o mesmo arquivo para retomar do último trecho recebido.' :
-        mensagem(falha, 'O envio foi interrompido. Reenvie o mesmo arquivo para continuar.'));
+        mensagem(falha, falha.name === 'FilaOcupada' ? falha.message :
+          'O envio foi interrompido. Reenvie o mesmo arquivo para continuar.'));
     } finally {
       api.get(rota + '/' + idAtual).then(({ data }) => selecionar(data)).catch(() => {});
       definirArquivos(restantes => restantes.slice(feitos));
@@ -403,7 +407,7 @@ function PainelMomentos() {
               onClick={enviar}>Enviar {selecionado.tipo === 'foto' ? 'fotos' : 'vídeo'}</button>
           </>}
           {envio && <div className="momentos-andamento" role="status">
-            <span>Enviando {envio.posicao}/{envio.total} · {envio.porcentagem}%</span>
+            <span>{envio.espera ? 'Aguardando a vez' : 'Enviando'} {envio.posicao}/{envio.total} · {envio.porcentagem}%</span>
             <progress value={envio.porcentagem} max={100} aria-label="Progresso do envio"/>
             <button className="arm-botao arm-botao-contorno" type="button" onClick={() => abortar.current?.abort()}>Pausar envio</button>
           </div>}

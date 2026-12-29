@@ -16,11 +16,17 @@ const Historia = () => {
   const [campeoes, setCampeoes] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const [erro, definirErro] = useState(false);
+  const [tentativa, tentar] = useState(0);
+
   useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    definirErro(false);
     const fetchHall = async () => {
       try {
         // A rota /hall é pública (definida no api.routes.js)
-        const res = await api.get('/hall'); 
+        const res = await api.get('/hall', { signal: controller.signal });
         
         const formattedData = res.data.map(item => {
             return {
@@ -31,16 +37,17 @@ const Historia = () => {
             };
         });
 
-        setCampeoes(formattedData);
+        if (!controller.signal.aborted) setCampeoes(formattedData);
       } catch (error) {
-        console.error("Erro ao buscar Hall da Fama:", error);
+        if (!controller.signal.aborted) definirErro(true);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
     fetchHall();
-  }, []);
+    return () => controller.abort();
+  }, [tentativa]);
 
   return (
     <div className="historia-container">
@@ -54,6 +61,11 @@ const Historia = () => {
       {loading ? (
         <div className="loading-container">
             <p>Carregando a História...</p>
+        </div>
+      ) : erro ? (
+        <div className="loading-container" role="alert">
+          <p>Não foi possível carregar a história do Intergil.</p>
+          <button type="button" className="arm-botao" onClick={() => tentar(n => n + 1)}>Tentar novamente</button>
         </div>
       ) : (
         campeoes.length > 0 ? (
