@@ -99,10 +99,7 @@ export default function AdminListaInscricoes() {
           </select>
         </label>
         <label className="campo-painel">Sexo do aluno
-          <select value={sexo} onChange={e => {
-            setSexo(e.target.value);
-            if (e.target.value) setSituacao('inscritos');
-          }}>
+          <select value={sexo} onChange={e => setSexo(e.target.value)}>
             <option value="">Todos</option>
             <option value="F">{rotuloSexo('F')}</option>
             <option value="M">{rotuloSexo('M')}</option>
