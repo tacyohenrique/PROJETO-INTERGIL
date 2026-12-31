@@ -5,6 +5,7 @@ import { FaArrowRight, FaCalendarCheck, FaRightFromBracket, FaUser } from 'react
 import { useAuth } from '../../context/AuthProvider';
 import api from '../../api';
 import { podeCancelarInscricao } from './prazo.mjs';
+import { agendaDaInscricao, conflitosDaAgenda, dataDoHorario } from './agenda.mjs';
 import './style.css';
 
 const formatoData = new Intl.DateTimeFormat('pt-BR', {
@@ -47,7 +48,8 @@ export default function MeuPerfil() {
         if (status === 404) { setDados({ status: 'vazio' }); return; }
         const { data: modalidades } = await api.get('/modalidades', { signal: consulta.signal });
         if (!consulta.signal.aborted) setDados({
-          status: 'inscrito', inscricao: data, escolhas: agruparEscolhas(data.modalidades, modalidades)
+          status: 'inscrito', inscricao: data, escolhas: agruparEscolhas(data.modalidades, modalidades),
+          agenda: agendaDaInscricao(data.modalidades, modalidades)
         });
       } catch {
         if (!consulta.signal.aborted) setDados({ status: 'erro' });
@@ -59,6 +61,8 @@ export default function MeuPerfil() {
 
   const inscrito = dados.status === 'inscrito';
   const podeCancelar = inscrito && podeCancelarInscricao(dados.inscricao?.fim, agora);
+  const agenda = dados.agenda || [];
+  const conflitos = conflitosDaAgenda(agenda);
 
   useEffect(() => {
     const prazo = Date.parse(dados.inscricao?.fim);
@@ -130,6 +134,16 @@ export default function MeuPerfil() {
           <strong>{item.nome}</strong>
           {item.formatos.length > 0 && <span>{item.formatos.join(' · ')}</span>}
         </li>)}</ul>
+        <section className="perfil-agenda" aria-labelledby="perfil-titulo-agenda">
+          <h3 id="perfil-titulo-agenda">Horários das suas modalidades</h3>
+          {conflitos.length > 0 && <p className="perfil-agenda-alerta" role="alert">
+            Há horários da sua inscrição que se sobrepõem. Confira os detalhes com a organização.
+          </p>}
+          {agenda.length ? <ul>{agenda.map((item, indice) => <li key={item.codigo + '-' + item.data + '-' + item.horario + '-' + item.local + '-' + indice}>
+            <strong>{item.modalidade}{item.categoria !== 'Geral' ? ' · ' + item.categoria : ''}</strong>
+            <span>{dataDoHorario(item.data)} · {item.horario} · {item.local}</span>
+          </li>)}</ul> : <p>Os horários das suas modalidades ainda não foram publicados.</p>}
+        </section>
         {podeCancelar && <button className="perfil-cancelar" type="button" onClick={() => {
           setErro(''); dialogo.current.showModal();
         }}>Cancelar inscrição</button>}
