@@ -8,7 +8,7 @@ const editais = require('../config/edital-geral');
 async function configuracao() {
   const atual = await Config.findOne().sort({ _id: 1 });
   if (atual) return atual;
-  return Config.findByIdAndUpdate('000000000000000000002026', { $setOnInsert: { siteName: 'Intergil 2026', logoUrl: '/images/armoriar.png' } },
+  return Config.findByIdAndUpdate('000000000000000000002026', { $setOnInsert: { siteName: 'Intergil 2026', logoUrl: '/images/armoriar.webp' } },
     { new: true, upsert: true });
 }
 async function iniciarManutencao() {

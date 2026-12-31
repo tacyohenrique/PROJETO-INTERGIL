@@ -101,8 +101,8 @@ const AdminHallFama = () => {
                 {retorno && <p role={retorno.erro ? 'alert' : 'status'} className={'painel-retorno' + (retorno.erro ? ' erro' : '')}>{retorno.texto}</p>}
             </div>
 
-            <div className="hall-list painel-tabela-scroll" role="region" aria-label="Histórico de campeões" tabIndex={0} style={{marginTop: '20px'}}>
-                <table className="admin-table">
+            <div className="hall-list" role="region" aria-label="Histórico de campeões" tabIndex={0}>
+                <table className="hall-table">
                     <thead>
                         <tr>
                             <th>Ano</th>
@@ -119,8 +119,8 @@ const AdminHallFama = () => {
                                     <img 
                                         src={assetURL(h.logo_path)}
                                         alt={h.turma} 
-                                        style={{width: '50px', height: '50px', objectFit: 'cover', borderRadius: '50%', border: '2px solid #fff'}}
-                                        onError={(e)=>{e.target.src='/images/armoriar.png'}}
+                                        width="50" height="50" loading="lazy"
+                                        onError={(e)=>{e.target.src='/images/armoriar.webp'}}
                                     />
                                 </td>
                                 <td data-label="Turma">

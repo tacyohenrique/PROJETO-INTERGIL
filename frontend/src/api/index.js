@@ -3,9 +3,10 @@ import axios from 'axios';
 export const apiURL = process.env.REACT_APP_API_URL || '/api';
 export const assetOrigin = new URL(apiURL, window.location.origin).origin;
 export function assetURL(value) {
-  if (!value) return '/images/armoriar.png';
+  if (!value) return '/images/armoriar.webp';
   if (/^https?:\/\//i.test(value)) return value;
   const local = '/' + value.replace(/^\/?public\//, '').replace(/^\/+/, '');
+  if (local === '/images/armoriar.png') return '/images/armoriar.webp';
   return local.startsWith('/images/') ? local : assetOrigin + local;
 }
 const api = axios.create({ baseURL: apiURL });

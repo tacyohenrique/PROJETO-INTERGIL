@@ -49,7 +49,7 @@ const createSala = async (req, res) => {
     if (await turmaOcupada(turma)) return res.status(409).json({ message: 'Já existe uma sala para essa turma.' });
     const novaSala = new Sala({
       nome,
-      logo_url: logo_url || '/images/armoriar.png',
+      logo_url: logo_url || '/images/armoriar.webp',
       turma: turma,
       instagram: instagram || '#',
       pontos: 0

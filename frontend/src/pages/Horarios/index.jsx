@@ -76,7 +76,7 @@ const Horarios = () => {
                                     className="header-img-horario"
                                     width="50" height="50" loading="lazy"
                                     onError={e => {
-                                        if (!e.currentTarget.src.endsWith('/armoriar.png')) e.currentTarget.src = '/images/armoriar.png';
+                                        if (!e.currentTarget.src.endsWith('/armoriar.webp')) e.currentTarget.src = '/images/armoriar.webp';
                                     }}
                                 />
                                 <span className="header-titulo-horario">{mod.nome}</span>

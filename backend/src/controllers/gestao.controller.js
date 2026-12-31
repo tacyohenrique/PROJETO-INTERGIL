@@ -119,7 +119,7 @@ exports.createModalidade = rota(async (req, res) => {
     const contador = await Controle.findByIdAndUpdate('ids-modalidades', { $inc: { versao: 1 } }, { new: true, session });
     const [criado] = await Modalidade.create([{
       _id: contador.versao, slug,
-      imgCarrossel: '/images/armoriar.png', imgDetalhe: '/images/armoriar.png',
+      imgCarrossel: '/images/armoriar.webp', imgDetalhe: '/images/armoriar.webp',
       ...dados, ...imagens(req.files)
     }], { session });
     return criado;

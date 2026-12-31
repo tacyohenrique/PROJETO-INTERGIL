@@ -16,7 +16,7 @@ const arteTitulo = {
 export function PortalAcesso({ perfil, titulo, children, rodape }) {
   return <section className="portal-armoriar">
     <div className="portal-moldura">
-      <div className="portal-cartaz" aria-hidden="true"><img src="/images/armoriar.png" alt="" width="834" height="997"/></div>
+      <div className="portal-cartaz" aria-hidden="true"><img src="/images/armoriar.webp" alt="" width="834" height="997"/></div>
       <div className="portal-conteudo">
         <p className="arm-sobrelinha">{perfil} · X Intergil</p>
         <h1><TituloArmorial arte={arteTitulo[titulo]}>{titulo}</TituloArmorial></h1>
