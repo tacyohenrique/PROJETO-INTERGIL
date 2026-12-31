@@ -1,8 +1,9 @@
 const Hall = require('../models/hall.model');
-const fs = require('fs');
-const path = require('path');
+const path = require('node:path');
+const { removerSeSemReferencia, serializarComImagem } = require('../edicao/auditoria-imagens');
 const { validarEntradaHall } = require('../edicao/validacao-hall');
 const { descartarUpload, salvarComUpload } = require('../edicao/upload-compensacao');
+const pastaUploads = path.join(__dirname, '../../uploads');
 
 exports.getHall = async (req, res) => {
     try {
@@ -20,16 +21,12 @@ exports.createEntry = async (req, res) => {
             await descartarUpload(req.file);
             return res.status(400).json({ message: validacao.erro });
         }
-
         const logo_path = `/arquivos/${req.file.filename}`;
         const novo = await salvarComUpload(req.file, () => Hall.create({ ...validacao.dados, logo_path }));
-
         res.status(201).json(novo);
     } catch (error) {
         await descartarUpload(req.file).catch(() => {});
-        if (error.code === 11000) {
-            return res.status(409).json({ message: 'Já existe um campeão cadastrado para esse ano.' });
-        }
+        if (error.code === 11000) return res.status(409).json({ message: 'Já existe um campeão cadastrado para esse ano.' });
         if (error.name === 'ValidationError' || error.name === 'CastError') {
             return res.status(400).json({ message: 'Confira o ano, o nome da equipe e os campos opcionais.' });
         }
@@ -43,19 +40,15 @@ exports.deleteEntry = async (req, res) => {
         const item = await Hall.findById(req.params.id);
         if (!item) return res.status(404).json({ message: "Não encontrado." });
 
-        // Para deletar, precisamos saber o nome real do arquivo
-        // O path no banco é "/arquivos/123-FOTO.png", pegamos só o final
-        const nomeArquivo = item.logo_path.split('/').pop();
-
-        // O arquivo físico continua na pasta 'uploads'
-        const caminhoFisico = path.join(__dirname, '../../uploads', nomeArquivo);
-
-        if (fs.existsSync(caminhoFisico)) {
-            fs.unlinkSync(caminhoFisico);
-        }
-
-        await Hall.findByIdAndDelete(req.params.id);
-        res.json({ message: "Deletado com sucesso." });
+        const removido = await serializarComImagem(async () => {
+          const resultado = await Hall.findByIdAndDelete(req.params.id);
+          if (!resultado) return false;
+          await removerSeSemReferencia(item.logo_path, { diretorio: pastaUploads, dentroDaSecao: true })
+            .catch(erro => console.error('Não foi possível limpar a imagem do Hall:', erro.message));
+          return true;
+        });
+        if (!removido) return res.status(404).json({ message: 'Campeão não encontrado.' });
+        res.json({ message: 'Deletado com sucesso.' });
     } catch (error) {
         console.error('Falha ao excluir campeão do Hall:', error);
         res.status(500).json({ message: 'Não foi possível excluir o campeão agora. Tente novamente.' });

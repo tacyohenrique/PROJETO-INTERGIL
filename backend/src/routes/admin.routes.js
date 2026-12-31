@@ -41,8 +41,21 @@ router.post('/edital-modalidade', uploadGeral.single('edital'), verificarPDF, re
 router.post('/importar-alunos', require('../controllers/importacao.controller'));
 router.post('/salas/:id/logo', uploadLogo.single('logo'), async (req, res) => {
   if (!req.file) return res.sendStatus(400);
-  const sala = await require('../models/sala.model').findByIdAndUpdate(req.params.id, { logo_url: '/arquivos/' + req.file.filename }, { new: true });
-  res.status(sala ? 200 : 404).json(sala);
+  const Sala = require('../models/sala.model');
+  const { removerSeSemReferencia, serializarComImagem } = require('../edicao/auditoria-imagens');
+  const sala = await serializarComImagem(async () => {
+    const antiga = await Sala.findById(req.params.id).select('logo_url').lean();
+    const atualizada = await Sala.findByIdAndUpdate(req.params.id, { logo_url: '/arquivos/' + req.file.filename }, { new: true });
+    if (atualizada && antiga?.logo_url && antiga.logo_url !== atualizada.logo_url)
+      await removerSeSemReferencia(antiga.logo_url, { diretorio: require('node:path').join(__dirname, '../../uploads'), dentroDaSecao: true })
+        .catch(erro => console.error('Não foi possível limpar a logo substituída:', erro.message));
+    return atualizada;
+  });
+  if (!sala) {
+    await require('node:fs/promises').unlink(req.file.path).catch(() => {});
+    return res.sendStatus(404);
+  }
+  res.status(200).json(sala);
 });
 
 // === ROTAS DE SALAS ===
