@@ -33,6 +33,7 @@ export default function Home() {
           <Link className="arm-botao" to={encerrada ? '/meu-perfil' : '/inscricao'}>
             {encerrada ? 'Ver minha inscrição' : 'Fazer inscrição'} <FaArrowRight aria-hidden="true"/>
           </Link>
+          <Link className="arm-botao arm-botao-contorno" to="/momentos">Momentos</Link>
           <Link className="arm-botao arm-botao-contorno" to="/horarios"><FaCalendarAlt aria-hidden="true"/> Horários dos jogos</Link>
         </div>
         <div className="capa-armoriar-info">

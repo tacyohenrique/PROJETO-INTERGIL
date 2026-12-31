@@ -22,11 +22,12 @@ export function CreditosTurmas({ ids = [], catalogo }) {
 }
 
 export function PerfisTurmas({ catalogo }) {
-  if (!catalogo?.salas.length) return null;
+  if (!catalogo) return null;
   return <section className="momento-perfis" aria-labelledby="momento-turmas-titulo">
     <div className="momento-perfis-topo">
       <h2 id="momento-turmas-titulo">Turmas</h2>
       <nav className="momento-perfis-atalhos" aria-label="Explorar Momentos">
+        <Link to="/momentos/albuns?aba=evento">Evento</Link>
         <Link to="/momentos/albuns"><FaRegImages aria-hidden/> Todos os álbuns</Link>
         <Link to="/momentos/lances"><FaPlay aria-hidden/> Lances</Link>
       </nav>
@@ -51,23 +52,24 @@ export default function Colecoes({ catalogo, salaId, Visor }) {
   const [erro, definirErro] = useState(false);
   const [tentativa, tentar] = useState(0);
   const perfil = salaId ? '/momentos/turmas/' + salaId : '/momentos/albuns';
-  const aba = ['videos', 'dancas'].includes(busca.get('aba')) ? busca.get('aba') : 'fotos';
+  const aba = ['videos', 'dancas', 'evento'].includes(busca.get('aba')) ? busca.get('aba') : 'fotos';
   const tipo = aba === 'videos' ? 'video' : 'foto';
   const id = busca.get('album');
   const modalidade = catalogo?.modalidades.find(item => String(item._id) === id);
   const formato = modalidade?.submodalidades?.find(item => item.nome === busca.get('formato'))?.nome;
   const dança = aba === 'dancas' && danças.find(item => item.assunto === id);
-  const exibirModalidade = aba !== 'dancas' && modalidade;
+  const evento = aba === 'evento';
+  const exibirModalidade = !evento && aba !== 'dancas' && modalidade;
 
   useEffect(() => {
-    if (!catalogo || (salaId && !sala) || exibirModalidade || dança) return;
+    if (!catalogo || (salaId && !sala) || exibirModalidade || dança || evento) return;
     const controller = new AbortController();
     definirErro(false);
     api.get(rota + '/colecoes', { params: { sala: salaId }, signal: controller.signal }).then(({ data }) => {
       if (!controller.signal.aborted) definirDados(data);
     }).catch(() => { if (!controller.signal.aborted) definirErro(true); });
     return () => controller.abort();
-  }, [catalogo, salaId, sala, exibirModalidade, dança, tentativa]);
+  }, [catalogo, salaId, sala, exibirModalidade, dança, evento, tentativa]);
 
   function link(alvo, album, sub) {
     const proximos = new URLSearchParams({ aba: alvo });
@@ -87,12 +89,13 @@ export default function Colecoes({ catalogo, salaId, Visor }) {
       <div>{sala && <p>{sala.turma}</p>}<h1>{sala?.nome || 'Álbuns do Intergil'}</h1></div>
     </header>
     <nav className="momentos-abas" aria-label="Coleções de Momentos">
-      {[['fotos', 'Álbuns de fotos'], ['videos', 'Vídeos'], ['dancas', 'Danças']].map(([valor, nome]) =>
+      {[...(!sala ? [['evento', 'Evento']] : []), ['fotos', 'Álbuns de fotos'], ['videos', 'Vídeos'], ['dancas', 'Danças']].map(([valor, nome]) =>
         <Link key={valor} to={link(valor)} aria-current={aba === valor ? 'page' : undefined}>{nome}</Link>)}
       {!sala && <Link to="/momentos/lances"><FaPlay aria-hidden/> Lances</Link>}
     </nav>
 
-    {exibirModalidade || dança ? <>
+    {evento ? <ConteudoColecao key="evento" catalogo={catalogo} Visor={Visor}
+      voltar={link(aba)} titulo="Fotos e vídeos do evento" filtros={{ assunto: 'evento' }}/> : exibirModalidade || dança ? <>
       <Link className="momento-voltar momento-colecao-voltar" to={link(aba)}><FaArrowLeft aria-hidden/> Voltar aos álbuns</Link>
       <ConteudoColecao key={[salaId, aba, id, formato].join('/')} catalogo={catalogo} Visor={Visor} voltar={link(aba, id, formato)}
         titulo={dança?.nome || [modalidade.nome, formato].filter(Boolean).join(' · ')}

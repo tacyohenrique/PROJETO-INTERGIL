@@ -13,27 +13,31 @@ const Horarios = () => {
     const [error, setError] = useState(null);
     const [idAberto, setIdAberto] = useState(null);
 
+    const [tentativa, tentar] = useState(0);
     useEffect(() => {
+        const controller = new AbortController();
+        setError(null);
         const fetchHorariosPublicos = async () => {
             try {
                 setLoading(true);
-                const response = await api.get('/modalidades');
+                const response = await api.get('/modalidades', { signal: controller.signal });
 
                 // Filtra apenas as que têm horários cadastrados
                 const modalidadesFiltradas = response.data.filter(
                     (mod) => mod.horarios && mod.horarios.length > 0
                 );
-                setModalidadesComHorarios(modalidadesFiltradas);
+                if (!controller.signal.aborted) setModalidadesComHorarios(modalidadesFiltradas);
             } catch (err) {
-                console.error('Erro ao buscar horários públicos:', err);
+                if (controller.signal.aborted) return;
                 setError('Erro ao carregar horários. Tente novamente mais tarde.');
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
         };
 
         fetchHorariosPublicos();
-    }, []);
+        return () => controller.abort();
+    }, [tentativa]);
 
     const toggleAccordion = (modId) => {
         if (idAberto === modId) setIdAberto(null);
@@ -45,7 +49,10 @@ const Horarios = () => {
             return <p className="horarios-status-text">Carregando horários...</p>;
         }
         if (error) {
-            return <p className="horarios-status-text error">{error}</p>;
+            return <div className="horarios-status-text error" role="alert">
+                <p>{error}</p>
+                <button type="button" className="arm-botao" onClick={() => tentar(n => n + 1)}>Tentar novamente</button>
+            </div>;
         }
         if (modalidadesComHorarios.length === 0) {
             return <p className="horarios-status-text">Nenhum horário disponível no momento.</p>;
@@ -91,7 +98,7 @@ const Horarios = () => {
                                             {mod.horarios.map((jogo) => (
                                                 <tr key={jogo._id}>
                                                     <td data-label="Categoria:">{jogo.categoria}</td>
-                                                    <td data-label="Data:">{jogo.data}</td>
+                                                    <td data-label="Data:">{jogo.data.split('-').reverse().join('/')}</td>
                                                     <td data-label="Horário:">{jogo.horario}</td>
                                                     <td data-label="Local:">{jogo.local}</td>
                                                 </tr>

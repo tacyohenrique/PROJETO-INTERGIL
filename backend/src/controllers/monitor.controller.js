@@ -78,11 +78,22 @@ function registrar(req, acao) {
   return LogAcao.create({ autor: `${perfil}: ${req.user.nome}`, acao });
 }
 
+const { validar, conflitos } = require('../edicao/agenda');
+
 function dadosHorario(body) {
-  const campos = ['categoria', 'data', 'horario', 'local'];
+  const campos = ['categoria', 'local'];
   if (!campos.every(campo => typeof body[campo] === 'string' && body[campo].trim()))
     erro(400, 'Preencha o formato, a data, o horário e o local.');
-  return Object.fromEntries(campos.map(campo => [campo, body[campo].trim()]));
+  return { categoria: body.categoria.trim(), local: body.local.trim(), ...validar(body) };
+}
+
+async function verificarChoque(req, res, dados) {
+  if (req.body.confirmarChoque === true) return false;
+  const agenda = await Modalidade.find().select('nome horarios').lean();
+  const choques = conflitos(agenda, dados, req.params.horarioId);
+  if (!choques.length) return false;
+  res.status(409).json({ message: 'O local já está ocupado.', choques });
+  return true;
 }
 
 const getHorarios = rota(async (req, res) => {
@@ -99,6 +110,7 @@ const addHorario = rota(async (req, res) => {
   if (!modalidade) erro(404, 'Modalidade não encontrada.');
   if (dados.categoria !== 'Geral' && !modalidade.submodalidades.some(opcao => opcao.nome === dados.categoria))
     erro(400, 'Selecione um formato dessa modalidade.');
+  if (await verificarChoque(req, res, dados)) return;
   const horario = { _id: new mongoose.Types.ObjectId(), ...dados };
   const atualizado = await Modalidade.findByIdAndUpdate(id, { $push: { horarios: horario } },
     { new: true, runValidators: true });
@@ -120,6 +132,7 @@ const editarHorario = rota(async (req, res) => {
   if (dados.categoria !== anterior.categoria && dados.categoria !== 'Geral' &&
       !modalidade.submodalidades.some(opcao => opcao.nome === dados.categoria))
     erro(400, 'Selecione um formato dessa modalidade.');
+  if (await verificarChoque(req, res, dados)) return;
   const atualizado = await Modalidade.findOneAndUpdate({ _id: id,
     horarios: { $elemMatch: { _id: anterior._id, categoria: anterior.categoria } } },
     { $set: Object.fromEntries(Object.entries(dados).map(([campo, valor]) => ['horarios.$.' + campo, valor])) },
