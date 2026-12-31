@@ -9,6 +9,7 @@ const Modalidade = require('../models/modalidade.model');
 const Sala = require('../models/sala.model');
 const LogAcao = require('../models/logAcao.model');
 const { raiz, entrada, saida, limites, formatos, MiB, prepararDiretorios } = require('../config/momentos');
+const { pipelineTotalFotos } = require('../edicao/contagem-momentos');
 
 const idValido = valor => typeof valor === 'string' && /^[a-f0-9]{24}$/i.test(valor);
 const tipoValido = tipo => tipo === 'foto' || tipo === 'video';
@@ -129,11 +130,18 @@ async function lista(req, res, equipe = false) {
     filtro.tipo = 'video';
     if (!equipe) filtro.midias = { $elemMatch: { estado: 'pronta', duracao: { $gt: 0, $lte: 90 } } };
   }
+  const filtroTotal = { ...filtro };
   if (idValido(antes)) filtro._id = { $lt: antes };
-  const itens = await Momento.find(filtro).sort({ _id: -1 }).limit(13).lean();
+  const [itens, contagem] = await Promise.all([
+    Momento.find(filtro).sort({ _id: -1 }).limit(13).lean(),
+    !equipe && tipo === 'foto'
+      ? Momento.aggregate(pipelineTotalFotos(filtroTotal)).option({ maxTimeMS: 3000 })
+      : Promise.resolve(null)
+  ]);
   res.set('Cache-Control', 'no-store').json({
     itens: itens.slice(0, 12).map(item => ficha(item, equipe)),
-    proximo: itens.length > 12 ? itens[11]._id : null
+    proximo: itens.length > 12 ? itens[11]._id : null,
+    ...(contagem && { totalFotos: contagem[0]?.total || 0 })
   });
 }
 

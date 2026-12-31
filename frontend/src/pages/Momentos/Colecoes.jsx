@@ -149,6 +149,7 @@ function ConteudoColecao({ catalogo, Visor, titulo, filtros, voltar }) {
   const [proximo, definirProximo] = useState(null);
   const [estado, definirEstado] = useState('carregando');
   const [cursor, definirCursor] = useState(null);
+  const [totalFotos, definirTotalFotos] = useState(null);
   const [tentativa, tentar] = useState(0);
   const [indice, definirIndice] = useState(0);
   const [aberto, abrir] = useState(false);
@@ -160,6 +161,7 @@ function ConteudoColecao({ catalogo, Visor, titulo, filtros, voltar }) {
     api.get(rota, { params: { ...filtros, antes: cursor }, signal: controller.signal }).then(({ data }) => {
       if (controller.signal.aborted) return;
       definirItens(anteriores => cursor ? [...anteriores, ...data.itens] : data.itens);
+      if (!cursor && filtros.tipo === 'foto') definirTotalFotos(Number.isSafeInteger(data.totalFotos) ? data.totalFotos : null);
       definirProximo(data.proximo); definirEstado('pronto');
     }).catch(() => { if (!controller.signal.aborted) definirEstado('erro'); });
     return () => controller.abort();
@@ -188,7 +190,7 @@ function ConteudoColecao({ catalogo, Visor, titulo, filtros, voltar }) {
       </div>
       <div className="momento-carrossel-controles">
         <button type="button" aria-label="Foto anterior" onClick={() => mover(-1)} disabled={indice === 0}><FaChevronLeft aria-hidden/></button>
-        <span aria-live="polite">{indice + 1} de {fotos.length} fotos carregadas</span>
+        <span aria-live="polite">{indice + 1} de {totalFotos ?? fotos.length} fotos{totalFotos == null ? ' carregadas' : ''}</span>
         <button type="button" aria-label="Próxima foto" onClick={() => mover(1)} disabled={indice + 1 === fotos.length}><FaChevronRight aria-hidden/></button>
         <button type="button" className="momento-cheia" onClick={() => abrir(true)}><FaExpand aria-hidden/> Tela cheia</button>
       </div>
