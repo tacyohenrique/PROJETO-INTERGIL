@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { FaArrowRight, FaCalendarCheck, FaRightFromBracket, FaUser } from 'react-icons/fa6';
 import { useAuth } from '../../context/AuthProvider';
 import api from '../../api';
+import { podeCancelarInscricao } from './prazo.mjs';
 import './style.css';
 
 const formatoData = new Intl.DateTimeFormat('pt-BR', {
@@ -31,6 +32,7 @@ export default function MeuPerfil() {
   const [cancelando, setCancelando] = useState(false);
   const [erro, setErro] = useState('');
   const [mensagem, setMensagem] = useState('');
+  const [agora, setAgora] = useState(() => Date.now());
   const dialogo = useRef(null);
   const tituloInscricao = useRef(null);
 
@@ -55,6 +57,20 @@ export default function MeuPerfil() {
     return () => consulta.abort();
   }, [user, tentativa]);
 
+  const inscrito = dados.status === 'inscrito';
+  const podeCancelar = inscrito && podeCancelarInscricao(dados.inscricao?.fim, agora);
+
+  useEffect(() => {
+    const prazo = Date.parse(dados.inscricao?.fim);
+    if (!inscrito || !Number.isFinite(prazo) || prazo <= Date.now()) return;
+    const timer = setTimeout(() => setAgora(Date.now()), prazo - Date.now());
+    return () => clearTimeout(timer);
+  }, [inscrito, dados.inscricao?.fim]);
+
+  useEffect(() => {
+    if (inscrito && !podeCancelar) dialogo.current?.close();
+  }, [inscrito, podeCancelar]);
+
   async function cancelar() {
     if (cancelando) return;
     setCancelando(true);
@@ -72,7 +88,6 @@ export default function MeuPerfil() {
     }
   }
 
-  const inscrito = dados.status === 'inscrito';
   const dataInscricao = new Date(dados.inscricao?.data_inscricao);
   return <div className="perfil-armoriar">
     <header className="perfil-topo">
@@ -115,9 +130,9 @@ export default function MeuPerfil() {
           <strong>{item.nome}</strong>
           {item.formatos.length > 0 && <span>{item.formatos.join(' · ')}</span>}
         </li>)}</ul>
-        <button className="perfil-cancelar" type="button" onClick={() => {
+        {podeCancelar && <button className="perfil-cancelar" type="button" onClick={() => {
           setErro(''); dialogo.current.showModal();
-        }}>Cancelar inscrição</button>
+        }}>Cancelar inscrição</button>}
       </>}
     </section>
     <dialog className="perfil-dialogo" ref={dialogo} aria-labelledby="perfil-cancelar-titulo"

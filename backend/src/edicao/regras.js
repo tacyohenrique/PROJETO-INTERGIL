@@ -8,7 +8,7 @@ function opcoesDaModalidade(mod, aluno) {
     if (sub && (sub.inscricao === false || (sub.genero && sub.genero !== 'X' && sub.genero !== aluno.sexo))) return [];
     const codigo = sub ? `${mod._id}-${indice}` : String(mod._id);
     const grupo = formatosIndependentes.has(mod.slug) ? `${mod.slug}:${codigo}` : mod.slug;
-    return [{ codigo, grupo, nome: sub?.nome || mod.nome,
+    return [{ codigo, grupo, nome: sub?.nome || mod.nome, modalidadeNome: mod.nome,
       limite: sub?.max_inscritos ?? mod.max_inscritos ?? null, principal: sub?.isPrincipal === true }];
   }).sort((a, b) => Number(b.principal) - Number(a.principal));
 }
