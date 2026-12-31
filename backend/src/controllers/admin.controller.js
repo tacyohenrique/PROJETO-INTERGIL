@@ -10,6 +10,8 @@ const Inscricao = require('../models/inscricao.model');
 const Aluno = require('../models/aluno.model');
 const Momento = require('../models/momento.model');
 const { chaveTurma } = require('../edicao/regras');
+const { removerSeSemReferencia, serializarComImagem } = require('../edicao/auditoria-imagens');
+const pastaUploads = require('node:path').join(__dirname, '../../uploads');
 
 async function turmaOcupada(turma, id) {
   const codigo = chaveTurma(turma);
@@ -54,7 +56,7 @@ const createSala = async (req, res) => {
       instagram: instagram || '#',
       pontos: 0
     });
-    const salaSalva = await novaSala.save();
+    const salaSalva = await serializarComImagem(() => novaSala.save());
     await LogAcao.create({
         autor: getAutorLog(req),
         acao: `Criou a sala: ${salaSalva.nome} (Turma: ${salaSalva.turma})`
@@ -78,10 +80,16 @@ const updateSala = async (req, res) => {
     }
     
     sala.nome = nome || sala.nome;
+    const logoAnterior = sala.logo_url;
     sala.logo_url = logo_url || sala.logo_url;
     sala.turma = turma || sala.turma;
     sala.instagram = instagram || sala.instagram;
-    const salaAtualizada = await sala.save();
+    const salaAtualizada = await serializarComImagem(async () => {
+      const salva = await sala.save();
+      if (logoAnterior !== salva.logo_url)
+        await removerSeSemReferencia(logoAnterior, { diretorio: pastaUploads, dentroDaSecao: true }).catch(erro => console.error('Não foi possível limpar a logo substituída:', erro.message));
+      return salva;
+    });
     
     await LogAcao.create({
         autor: getAutorLog(req),
@@ -101,7 +109,13 @@ const deleteSala = async (req, res) => {
     if (!sala) return res.status(404).json({ message: 'Sala não encontrada.' });
     if (await temAlunos(sala.turma)) return res.status(409).json({ message: 'Esta sala ainda tem alunos ativos.' });
     const nomeSalaApagada = sala.nome;
-    const apagada = await Sala.deleteOne({ _id: sala._id, pontos: { $in: [0, null] }, 'movimentosPontuacao.0': { $exists: false } });
+    const apagada = await serializarComImagem(async () => {
+      const resultado = await Sala.deleteOne({ _id: sala._id, pontos: { $in: [0, null] }, 'movimentosPontuacao.0': { $exists: false } });
+      if (resultado.deletedCount)
+        await removerSeSemReferencia(sala.logo_url, { diretorio: pastaUploads, dentroDaSecao: true })
+          .catch(erro => console.error('Não foi possível limpar a logo removida:', erro.message));
+      return resultado;
+    });
     if (!apagada.deletedCount) return res.status(409).json({ message: 'Esta sala tem lançamentos de pontuação registrados.' });
     await LogAcao.create({
         autor: getAutorLog(req),
@@ -209,10 +223,11 @@ const deleteMomento = async (req, res) => {
       return res.status(404).json({ message: 'Momento não encontrado.' });
     }
     
-    await momento.deleteOne();
-    if (/^\/arquivos\/[a-z0-9-]+\.(png|jpe?g|webp|gif|mp4|webm)$/i.test(momento.url)) {
-      await require('node:fs/promises').rm(require('node:path').join(__dirname, '../../uploads', require('node:path').basename(momento.url)), { force: true });
-    }
+    await serializarComImagem(async () => {
+      await momento.deleteOne();
+      await removerSeSemReferencia(momento.url, { diretorio: pastaUploads, dentroDaSecao: true })
+        .catch(erro => console.error('Não foi possível limpar o arquivo do Momento:', erro.message));
+    });
     
     await LogAcao.create({
       autor: getAutorLog(req),

@@ -1,6 +1,7 @@
 const Hall = require('../models/hall.model');
-const fs = require('fs');
-const path = require('path');
+const path = require('node:path');
+const { removerSeSemReferencia, serializarComImagem } = require('../edicao/auditoria-imagens');
+const pastaUploads = path.join(__dirname, '../../uploads');
 
 exports.getHall = async (req, res) => {
     try {
@@ -43,18 +44,11 @@ exports.deleteEntry = async (req, res) => {
         const item = await Hall.findById(req.params.id);
         if (!item) return res.status(404).json({ message: "Não encontrado." });
 
-        // Para deletar, precisamos saber o nome real do arquivo
-        // O path no banco é "/arquivos/123-FOTO.png", pegamos só o final
-        const nomeArquivo = item.logo_path.split('/').pop();
-        
-        // O arquivo físico continua na pasta 'uploads'
-        const caminhoFisico = path.join(__dirname, '../../uploads', nomeArquivo);
-        
-        if (fs.existsSync(caminhoFisico)) {
-            fs.unlinkSync(caminhoFisico);
-        }
-
-        await Hall.findByIdAndDelete(req.params.id);
+        await serializarComImagem(async () => {
+          await Hall.findByIdAndDelete(req.params.id);
+          await removerSeSemReferencia(item.logo_path, { diretorio: pastaUploads, dentroDaSecao: true })
+            .catch(erro => console.error('Não foi possível limpar a imagem do Hall:', erro.message));
+        });
         res.json({ message: "Deletado com sucesso." });
     } catch (error) {
         res.status(500).json({ message: "Erro ao deletar." });

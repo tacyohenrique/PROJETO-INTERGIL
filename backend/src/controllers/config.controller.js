@@ -4,6 +4,8 @@ const { protect } = require('../middleware/auth.middleware');
 const { fim } = require('../edicao/regras');
 let emManutencao = false;
 const editais = require('../config/edital-geral');
+const { removerSeSemReferencia, serializarComImagem } = require('../edicao/auditoria-imagens');
+const pastaUploads = require('node:path').join(__dirname, '../../uploads');
 
 async function configuracao() {
   const atual = await Config.findOne().sort({ _id: 1 });
@@ -32,6 +34,7 @@ async function getConfig(req, res) {
 }
 async function updateConfig(req, res) {
   const atual = await configuracao();
+  const logoAnterior = atual.logoUrl;
   const { siteName, logoUrl } = req.body;
   if (req.body.rankingVisivel !== undefined) {
     if (typeof req.body.rankingVisivel !== 'boolean') return res.status(400).json({ message: 'Informe se o ranking deve ficar visível.' });
@@ -44,7 +47,11 @@ async function updateConfig(req, res) {
   }
   if (typeof siteName === 'string' && siteName.trim()) atual.siteName = siteName.trim();
   if (typeof logoUrl === 'string' && logoUrl.trim()) atual.logoUrl = logoUrl.trim();
-  await atual.save();
+  await serializarComImagem(async () => {
+    await atual.save();
+    if (logoAnterior !== atual.logoUrl)
+      await removerSeSemReferencia(logoAnterior, { diretorio: pastaUploads, dentroDaSecao: true }).catch(erro => console.error('Não foi possível limpar imagem antiga da configuração:', erro.message));
+  });
   if (req.body.manutencao !== undefined) emManutencao = atual.manutencao;
   res.json(atual);
 }
@@ -57,8 +64,13 @@ async function updateLogo(req, res) {
   }
   const atual = await configuracao();
   const campo = destino === 'cabecalho' ? 'headerLogoUrl' : 'logoUrl';
+  const anterior = atual[campo];
   atual[campo] = '/arquivos/' + req.file.filename;
-  await atual.save();
+  await serializarComImagem(async () => {
+    await atual.save();
+    if (anterior !== atual[campo])
+      await removerSeSemReferencia(anterior, { diretorio: pastaUploads, dentroDaSecao: true }).catch(erro => console.error('Não foi possível limpar a imagem substituída:', erro.message));
+  });
   res.json({ logoUrl: atual.logoUrl, headerLogoUrl: atual.headerLogoUrl, config: atual });
 }
 module.exports = { configuracao, getConfig, updateConfig, updateLogo, iniciarManutencao, verificarManutencao };
