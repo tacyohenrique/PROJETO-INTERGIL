@@ -136,7 +136,7 @@ const relatarDocumentosPendentes = tipo => async (_req, res, next) => {
     const campos = camposDocumento[tipo];
     const [modalidades, monitores] = await Promise.all([
       Modalidade.find().select(`nome slug categoria ${campos.geral} submodalidades.nome submodalidades.${campos.formato} submodalidades.chaveamentosPorGenero`).lean(),
-      Monitor.find().select('nome matricula todasModalidades modalidadesIds modalidadeId restricoesFormato').lean()
+      Monitor.find().select('nome todasModalidades responsavelDocumentos modalidadesIds modalidadeId restricoesFormato').lean()
     ]);
     res.set('Cache-Control', 'no-store').json(listarDocumentosPendentes(modalidades, monitores, tipo));
   } catch (erro) {
