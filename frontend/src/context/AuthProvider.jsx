@@ -2,6 +2,7 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api'; 
+import { rotaLoginExpirada } from './sessao-expirada.mjs';
 
 const AuthContext = createContext(null);
 
@@ -29,10 +30,13 @@ export const AuthProvider = ({ children }) => {
     const id = api.interceptors.response.use(r => r, err => {
       if (err.response?.status === 401 && !err.config?.url?.startsWith('/auth/') &&
           localStorage.getItem('intergil_token')) {
+        let usuario;
+        try { usuario = JSON.parse(localStorage.getItem('intergil_user') || 'null'); } catch { usuario = null; }
         localStorage.removeItem('intergil_token');
         localStorage.removeItem('intergil_user');
         delete api.defaults.headers.common.Authorization;
-        setUser(null); setToken(null); navigate('/login', { replace: true });
+        setUser(null); setToken(null);
+        navigate(rotaLoginExpirada(usuario), { replace: true, state: { sessaoExpirada: true } });
       }
       return Promise.reject(err);
     });
