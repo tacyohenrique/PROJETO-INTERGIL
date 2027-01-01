@@ -5,12 +5,20 @@ const { randomUUID } = require('node:crypto');
 const admin = require('../src/controllers/admin.controller');
 const Sala = require('../src/models/sala.model');
 const LogAcao = require('../src/models/logAcao.model');
+const { Controle } = require('../src/edicao/iniciar');
 
 const uri = process.env.MONGO_TEST_URI;
+if (!uri && process.env.GITHUB_ACTIONS === 'true')
+  throw new Error('O CI precisa executar a regressão de rollback com MONGO_TEST_URI da réplica isolada.');
 
 test('falha de auditoria reverte criação, edição e exclusão de sala', { skip: !uri }, async t => {
+  const destino = new URL(uri);
+  assert.equal(destino.protocol, 'mongodb:');
+  assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(destino.hostname), 'Use apenas a réplica descartável no loopback.');
+  assert.ok(!destino.username && !destino.password && destino.searchParams.get('replicaSet'));
+  assert.ok([...destino.searchParams.keys()].every(k => ['replicaSet', 'directConnection'].includes(k)));
   const dbName = 'test_salas_' + randomUUID();
-  await mongoose.connect(uri, { dbName });
+  await mongoose.connect(uri, { dbName, directConnection: true, serverSelectionTimeoutMS: 5000 });
   t.after(async () => {
     try {
       if (mongoose.connection.name === dbName) await mongoose.connection.dropDatabase();
@@ -18,7 +26,11 @@ test('falha de auditoria reverte criação, edição e exclusão de sala', { ski
       await mongoose.disconnect();
     }
   });
-  await Promise.all([Sala.init(), LogAcao.init()]);
+  const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+  assert.equal(hello.setName, destino.searchParams.get('replicaSet'));
+  assert.equal(hello.isWritablePrimary, true);
+  await Promise.all([Sala.init(), LogAcao.init(), Controle.init()]);
+  await Controle.create({ _id: 'vagas', versao: 0 });
   const original = await Sala.create({ nome: 'Original', turma: '101', logo_url: '/images/original.png' });
   const antes = await Sala.find().lean();
   // O próprio Mongo rejeita apenas a gravação do log, após a escrita da sala.
@@ -41,5 +53,6 @@ test('falha de auditoria reverte criação, edição e exclusão de sala', { ski
     assert.match(res.data.error, /document failed validation/i);
     assert.deepEqual(await Sala.find().lean(), antes, operacao.name);
     assert.equal(await LogAcao.countDocuments(), 0);
+    assert.equal((await Controle.findById('vagas').lean()).versao, 0);
   }
 });

@@ -11,18 +11,41 @@ const Inscricao = require('../models/inscricao.model');
 const Aluno = require('../models/aluno.model');
 const Momento = require('../models/momento.model');
 const { chaveTurma } = require('../edicao/regras');
+const { Controle } = require('../edicao/iniciar');
 const { removerSeSemReferencia, serializarComImagem } = require('../edicao/auditoria-imagens');
 const pastaUploads = require('node:path').join(__dirname, '../../uploads');
 const { LIMITE, normalizarBusca, decodificarCursor, filtroDeLogs, cursorDeLog } = require('../edicao/consulta-logs');
 
-async function turmaOcupada(turma, id) {
+class RegraSala extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function falhaDeSala(res, erro, mensagem) {
+  if (erro instanceof RegraSala) return res.status(erro.status).json({ message: erro.message });
+  return res.status(500).json({ message: mensagem, error: erro.message });
+}
+
+// A mesma linha é escrita pela importação e pelas inscrições antes de ler as turmas.
+// Uma segunda instância também entra em conflito e refaz a transação com um snapshot atual.
+function alterarSala(operacao) {
+  return mongoose.connection.transaction(async session => {
+    const controle = await Controle.updateOne({ _id: 'vagas' }, { $inc: { versao: 1 } }, { session });
+    if (controle.matchedCount !== 1) throw new Error('Controle da edição não inicializado.');
+    return operacao(session);
+  });
+}
+
+async function turmaOcupada(turma, id, session) {
   const codigo = chaveTurma(turma);
-  const salas = await Sala.find({ _id: { $ne: id } }).select('turma').lean();
+  const salas = await Sala.find(id ? { _id: { $ne: id } } : {}).select('turma').session(session).lean();
   return salas.some(sala => chaveTurma(sala.turma) === codigo);
 }
 
-async function temAlunos(turma) {
-  const turmas = await Aluno.distinct('turma', { ativo: { $ne: false } });
+async function temAlunos(turma, session) {
+  const turmas = await Aluno.distinct('turma', { ativo: { $ne: false } }).session(session);
   return turmas.some(ativa => chaveTurma(ativa) === chaveTurma(turma));
 }
 
@@ -50,8 +73,8 @@ const createSala = async (req, res) => {
     if (!nome || !turma) {
       return res.status(400).json({ message: 'Nome e Turma são obrigatórios.' });
     }
-    if (await turmaOcupada(turma)) return res.status(409).json({ message: 'Já existe uma sala para essa turma.' });
-    const salaSalva = await serializarComImagem(() => mongoose.connection.transaction(async session => {
+    const salaSalva = await serializarComImagem(() => alterarSala(async session => {
+      if (await turmaOcupada(turma, null, session)) throw new RegraSala(409, 'Já existe uma sala para essa turma.');
       const [criada] = await Sala.create([{
         nome,
         logo_url: logo_url || '/images/armoriar.webp',
@@ -67,7 +90,7 @@ const createSala = async (req, res) => {
     }));
     res.status(201).json(salaSalva);
   } catch (error) {
-    res.status(500).json({ message: 'Erro ao criar sala.', error: error.message });
+    falhaDeSala(res, error, 'Erro ao criar sala.');
   }
 };
 
@@ -76,34 +99,33 @@ const updateSala = async (req, res) => {
   try {
     const { id } = req.params;
     const { nome, logo_url, turma, instagram } = req.body;
-    const sala = await Sala.findById(id);
-    if (!sala) return res.status(404).json({ message: 'Sala não encontrada.' });
-    if (turma && turma !== sala.turma) {
-      if (await turmaOcupada(turma, id)) return res.status(409).json({ message: 'Já existe uma sala para essa turma.' });
-      if (await temAlunos(sala.turma)) return res.status(409).json({ message: 'Mova os alunos pela importação antes de trocar o código da turma.' });
-    }
-    
-    sala.nome = nome || sala.nome;
-    const logoAnterior = sala.logo_url;
-    sala.logo_url = logo_url || sala.logo_url;
-    sala.turma = turma || sala.turma;
-    sala.instagram = instagram || sala.instagram;
     const salaAtualizada = await serializarComImagem(async () => {
-      const salva = await mongoose.connection.transaction(async session => {
-        await sala.save({ session });
+      const { sala, logoAnterior } = await alterarSala(async session => {
+        const atual = await Sala.findById(id).session(session);
+        if (!atual) throw new RegraSala(404, 'Sala não encontrada.');
+        if (turma && turma !== atual.turma) {
+          if (await turmaOcupada(turma, id, session)) throw new RegraSala(409, 'Já existe uma sala para essa turma.');
+          if (await temAlunos(atual.turma, session)) throw new RegraSala(409, 'Mova os alunos pela importação antes de trocar o código da turma.');
+        }
+        const anterior = atual.logo_url;
+        atual.nome = nome || atual.nome;
+        atual.logo_url = logo_url || atual.logo_url;
+        atual.turma = turma || atual.turma;
+        atual.instagram = instagram || atual.instagram;
+        await atual.save({ session });
         await LogAcao.create([{
           autor: getAutorLog(req),
-          acao: `Editou os dados da sala: ${sala.nome}`
+          acao: `Editou os dados da sala: ${atual.nome}`
         }], { session });
-        return sala;
+        return { sala: atual, logoAnterior: anterior };
       });
-      if (logoAnterior !== salva.logo_url)
+      if (logoAnterior !== sala.logo_url)
         await removerSeSemReferencia(logoAnterior, { diretorio: pastaUploads, dentroDaSecao: true }).catch(erro => console.error('Não foi possível limpar a logo substituída:', erro.message));
-      return salva;
+      return sala;
     });
     res.status(200).json(salaAtualizada);
   } catch (error) {
-    res.status(500).json({ message: 'Erro ao atualizar sala.', error: error.message });
+    falhaDeSala(res, error, 'Erro ao atualizar sala.');
   }
 };
 
@@ -111,28 +133,25 @@ const updateSala = async (req, res) => {
 const deleteSala = async (req, res) => {
   try {
     const { id } = req.params;
-    const sala = await Sala.findById(id);
-    if (!sala) return res.status(404).json({ message: 'Sala não encontrada.' });
-    if (await temAlunos(sala.turma)) return res.status(409).json({ message: 'Esta sala ainda tem alunos ativos.' });
-    const nomeSalaApagada = sala.nome;
-    const apagada = await serializarComImagem(async () => {
-      const resultado = await mongoose.connection.transaction(async session => {
+    await serializarComImagem(async () => {
+      const logo = await alterarSala(async session => {
+        const sala = await Sala.findById(id).session(session);
+        if (!sala) throw new RegraSala(404, 'Sala não encontrada.');
+        if (await temAlunos(sala.turma, session)) throw new RegraSala(409, 'Esta sala ainda tem alunos ativos.');
         const removida = await Sala.deleteOne({ _id: sala._id, pontos: { $in: [0, null] }, 'movimentosPontuacao.0': { $exists: false } }, { session });
-        if (removida.deletedCount) await LogAcao.create([{
+        if (!removida.deletedCount) throw new RegraSala(409, 'Esta sala tem lançamentos de pontuação registrados.');
+        await LogAcao.create([{
           autor: getAutorLog(req),
-          acao: `Apagou a sala: ${nomeSalaApagada}`
+          acao: `Apagou a sala: ${sala.nome}`
         }], { session });
-        return removida;
+        return sala.logo_url;
       });
-      if (resultado.deletedCount)
-        await removerSeSemReferencia(sala.logo_url, { diretorio: pastaUploads, dentroDaSecao: true })
-          .catch(erro => console.error('Não foi possível limpar a logo removida:', erro.message));
-      return resultado;
+      await removerSeSemReferencia(logo, { diretorio: pastaUploads, dentroDaSecao: true })
+        .catch(erro => console.error('Não foi possível limpar a logo removida:', erro.message));
     });
-    if (!apagada.deletedCount) return res.status(409).json({ message: 'Esta sala tem lançamentos de pontuação registrados.' });
     res.status(200).json({ message: 'Sala apagada com sucesso.' });
   } catch (error) {
-    res.status(500).json({ message: 'Erro ao apagar sala.', error: error.message });
+    falhaDeSala(res, error, 'Erro ao apagar sala.');
   }
 };
 
