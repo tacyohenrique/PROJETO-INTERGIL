@@ -304,7 +304,7 @@ async function anexarTrecho(req, res) {
     }
     await new Promise((resolve, reject) => lerTrecho(req, res, falha => falha ? reject(falha) : resolve()));
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw erro(400, 'Trecho de upload vazio ou inválido.');
-    await executarComLockUploads(async () => {
+    const resposta = await executarComLockUploads(async () => {
       const atual = await Momento.findOne({ _id: id, midias: { $elemMatch: { _id: midia, estado: 'enviando' } } })
         .select('midias').lean();
       const vigente = atual?.midias.find(arquivo => String(arquivo._id) === midia && arquivo.estado === 'enviando');
@@ -313,7 +313,7 @@ async function anexarTrecho(req, res) {
       const arquivo = path.join(entrada, vigente.entrada);
       const recebido = await tamanhoRecebido(arquivo);
       if (Number(offset) !== recebido || recebido + req.body.length > vigente.bytesOriginais)
-        return res.status(409).json({ message: 'A posição do envio mudou. Continue do último trecho recebido.', recebido });
+        return { status: 409, corpo: { message: 'A posição do envio mudou. Continue do último trecho recebido.', recebido } };
       const disco = await fs.statfs(raiz);
       if (disco.bavail * disco.bsize < 1536 * MiB) throw erro(507, 'O acervo está sem espaço para novos arquivos.');
       await fs.appendFile(arquivo, req.body, { mode: 0o600 });
@@ -326,8 +326,9 @@ async function anexarTrecho(req, res) {
         await fs.truncate(arquivo, recebido).catch(() => {});
         throw erro(409, 'O envio expirou ou foi removido. Inicie o envio novamente.');
       }
-      res.json({ recebido: total, concluido });
+      return { status: 200, corpo: { recebido: total, concluido } };
     }, Infinity);
+    res.status(resposta.status).json(resposta.corpo);
   } finally { recebendo = false; }
 }
 
