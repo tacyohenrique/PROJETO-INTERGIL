@@ -1,118 +1,57 @@
-/* Estilo Base (Desktop) */
 .hall-list {
-    border-radius: 8px;
-    border: 1px solid #333;
-    overflow: hidden; /* Remove scroll horizontal indesejado no desktop */
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 20px;
+  overflow-x: auto;
+  border: 1px solid var(--painel-borda);
+  border-radius: 7px;
+  background: var(--painel-superficie);
+  scrollbar-color: #a48865 var(--painel-campo);
 }
 
-.admin-table {
-    width: 100%;
-    border-collapse: collapse;
-    background: #111;
+.hall-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-text);
 }
 
-.admin-table th, .admin-table td {
-    padding: 12px 15px;
-    text-align: left;
-    border-bottom: 1px solid #222;
-    color: #ddd;
+.hall-table th,
+.hall-table td {
+  padding: 12px 15px;
+  border-bottom: 1px solid var(--painel-borda);
+  text-align: left;
 }
 
-.admin-table th {
-    background: #1e1e1e;
-    color: #ffd700;
-    text-transform: uppercase;
-    font-size: 0.85rem;
+.hall-table th {
+  color: var(--arm-laranja);
+  font: 600 .82rem/1.4 var(--font-text);
 }
 
-/* === RESPONSIVIDADE MOBILE (CARDS) === */
-@media (max-width: 768px) {
-    .hall-list {
-        border: none; /* Remove borda do container */
-        background: transparent;
-    }
+.hall-table td { color: var(--text-primary); }
+.hall-table tbody tr:last-child td { border-bottom: 0; }
+.hall-table tbody tr:hover { background: #ffffff08; }
+.hall-table td[data-label="Foto"] { width: 82px; }
+.hall-table td[data-label="Ações"] { width: 1%; white-space: nowrap; }
+.hall-table img { display: block; width: 50px; height: 50px; object-fit: cover; border: 2px solid var(--painel-borda); border-radius: 50%; }
 
-    .admin-table, .admin-table tbody, .admin-table tr, .admin-table td {
-        display: block;
-        width: 100%;
-    }
-
-    .admin-table thead {
-        display: none; /* Esconde cabeçalho */
-    }
-
-    .admin-table tr {
-        background: #1e1e1e;
-        margin-bottom: 15px;
-        border-radius: 8px;
-        border: 1px solid #333;
-        padding: 15px;
-        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
-    }
-
-    .admin-table td {
-        text-align: right;
-        padding: 10px 0;
-        border-bottom: 1px solid #333;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
-
-    .admin-table td:last-child {
-        border-bottom: none;
-        justify-content: center;
-        padding-top: 15px;
-    }
-
-    /* Labels (Data-Label) */
-    .admin-table td::before {
-        content: attr(data-label);
-        font-weight: bold;
-        color: #ffd700;
-        text-transform: uppercase;
-        font-size: 0.75rem;
-        margin-right: 10px;
-    }
-
-    /* Ajuste Imagem */
-    .admin-table img {
-        width: 50px !important;
-        height: 50px !important;
-        border: 2px solid #333;
-    }
-}
-
-/* ... (Mantenha o CSS anterior da tabela/cards) ... */
-
-/* === RESPONSIVIDADE GERAL DA PÁGINA === */
-@media (max-width: 768px) {
-    /* Ajuste do Container para não colar na borda */
-    .admin-content-inner {
-        padding: 15px;
-    }
-
-    /* Header (Título) */
-    .admin-header-bar h2 {
-        font-size: 1.5rem;
-        text-align: center;
-    }
-
-    /* Formulário em Coluna */
-    .form-grid {
-        grid-template-columns: 1fr; /* Força 1 coluna */
-        gap: 15px;
-    }
-
-    .upload-btn-submit.full-width {
-        margin-top: 20px;
-        padding: 15px;
-        font-size: 1rem;
-    }
-
-    /* Ajuste dos Cards (Tabela) */
-    .admin-table tr {
-        margin-bottom: 20px;
-        box-shadow: 0 4px 10px rgba(0,0,0,0.3); /* Destaque */
-    }
+@media (max-width: 680px) {
+  .hall-list { overflow: visible; border: 0; background: transparent; }
+  .hall-table,
+  .hall-table tbody,
+  .hall-table tr,
+  .hall-table td { display: block; width: 100%; }
+  .hall-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .hall-table tbody { display: grid; gap: 10px; }
+  .hall-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 9px 13px; border: 1px solid var(--painel-borda); border-radius: 7px; background: var(--painel-superficie); }
+  .hall-table td { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 8px 0; border-bottom: 1px solid var(--painel-borda); text-align: right; }
+  .hall-table td::before { content: attr(data-label); color: var(--text-secondary); font: 600 .7rem/1.3 var(--font-text); text-align: left; text-transform: uppercase; }
+  .hall-table td[data-label="Ano"] { grid-column: 1; }
+  .hall-table td[data-label="Foto"] { grid-column: 2; grid-row: 1 / span 2; width: auto; border-bottom: 0; }
+  .hall-table td[data-label="Foto"]::before { content: none; }
+  .hall-table td[data-label="Turma"] { grid-column: 1; }
+  .hall-table td[data-label="Turma"] > div { min-width: 0; overflow-wrap: anywhere; }
+  .hall-table td[data-label="Ações"] { grid-column: 1 / -1; width: 100%; min-width: 0; justify-content: stretch; padding-top: 10px; border-bottom: 0; }
+  .hall-table td[data-label="Ações"]::before { content: none; }
+  .painel-equipe #painel-conteudo .hall-table td[data-label="Ações"] button { width: 100%; justify-content: center; }
 }

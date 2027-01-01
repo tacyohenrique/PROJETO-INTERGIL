@@ -36,11 +36,19 @@ export default function Leaderboard({ completo = false }) {
   return <section className={'leaderboard-container' + (completo ? ' leaderboard-completo' : '')} aria-labelledby="ranking-titulo">
     <header className="leaderboard-cabecalho">
       <Titulo id="ranking-titulo"><TituloArmorial arte={completo ? 'ranking-geral' : 'ranking-2026'}>{titulo}</TituloArmorial></Titulo>
-      {completo && salas && <p id="ranking-ajuda">Selecione uma sala para ver a origem dos pontos.</p>}
+      {completo && config.rankingVisivel !== false && <p id="ranking-ajuda">Selecione uma sala para ver a origem dos pontos.</p>}
     </header>
     {config.rankingVisivel === false ? <p>Ranking temporariamente oculto.</p> : estadoConfig === 'erro' && config.rankingVisivel === undefined ?
       <EstadoDados erro={{}} buscar={refreshConfig} texto="Não foi possível consultar o ranking."/> :
-      !salas ? <EstadoDados erro={erro} buscar={buscar} texto="Não foi possível carregar o ranking."/> :
+      !salas ? <div className={'leaderboard-loading-area' + (erro ? ' erro' : '')}>
+        {!erro && <div className="leaderboard-loading-rows" aria-hidden="true">
+          <div className="leaderboard-loading-header"><span>Pos.</span><span>Sala</span><span>Pontuação</span></div>
+          {Array.from({ length: completo ? 12 : 6 }, (_, i) => <div className="leaderboard-loading-row" key={i}>
+            <i/><span/><b/>
+          </div>)}
+        </div>}
+        <div className={erro ? 'leaderboard-loading-status erro' : 'leaderboard-loading-status'}><EstadoDados erro={erro} buscar={buscar} texto="Não foi possível carregar o ranking."/></div>
+      </div> :
         <table className="leaderboard-table" aria-describedby={completo ? 'ranking-ajuda' : undefined}>
           <thead><tr><th scope="col">Pos.</th><th scope="col">Sala</th><th scope="col">Pontuação</th></tr></thead>
           <tbody>{salas.map((sala, indice) => <tr key={sala._id} id={completo ? `sala-${sala._id}` : undefined}>

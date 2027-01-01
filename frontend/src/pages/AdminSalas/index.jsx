@@ -73,7 +73,7 @@ const AdminSalas = () => {
       const { data } = await api.request({ method: editando ? 'put' : 'post', url: '/admin/salas' + (editando ? '/' + editando : ''), data: {
         nome: nomeSala,
         turma: turmaSala, // <-- USA 'turma'
-        logo_url: logoSala || '/images/armoriar.png',
+        logo_url: logoSala || '/images/armoriar.webp',
         instagram: instagramSala || '#'
       }});
       if (arquivoLogo) {

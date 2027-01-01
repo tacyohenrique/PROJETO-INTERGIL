@@ -1,1 +1,1 @@
-{"short_name":"Intergil","name":"Intergil 2026 · Armoriar","icons":[{"src":"/images/armoriar.png","sizes":"any","type":"image/png"}],"start_url":"/","display":"standalone","theme_color":"#292124","background_color":"#f7eedb"}
+{"short_name":"Intergil","name":"Intergil 2026 · Armoriar","icons":[{"src":"/images/armoriar-icon.png","sizes":"192x192","type":"image/png","purpose":"any"}],"start_url":"/","display":"standalone","theme_color":"#292124","background_color":"#f7eedb"}

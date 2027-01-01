@@ -80,6 +80,14 @@
 .perfil-escolhas li { background: #fff3d8; border: 1px solid #bdab8a; border-radius: 4px; padding: 9px; font-size: .88rem; }
 .perfil-escolhas span { display: block; font-size: .76rem; color: #51463e; }
 
+.perfil-agenda { margin: 18px 0; border-top: 1px solid #bdab8a; padding-top: 14px; }
+.perfil-agenda h3 { color: #181e31; font: 600 1rem/1.35 var(--arm-text); }
+.perfil-agenda > p { color: #51463e; font-size: .84rem; }
+.perfil-agenda ul { display: grid; gap: 7px; list-style: none; margin: 10px 0 0; padding: 0; }
+.perfil-agenda li { display: grid; gap: 3px; background: #fff3d8; border: 1px solid #bdab8a; border-radius: 4px; padding: 9px; font-size: .84rem; }
+.perfil-agenda li span { color: #51463e; font-size: .76rem; }
+.perfil-agenda-alerta { border-left: 3px solid #9c382e; color: #74251f !important; font-weight: 600; padding: 8px 10px; background: #f5d5c8; }
+
 .perfil-acao, .perfil-sair, .perfil-cancelar, .perfil-secundaria {
   display: inline-flex;
   align-items: center;

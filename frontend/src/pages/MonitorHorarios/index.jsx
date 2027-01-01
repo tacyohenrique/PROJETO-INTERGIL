@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import api from '../../api';
 
 const vazio = { modId: '', categoria: 'Geral', data: '', inicio: '', fim: '', aDefinir: false, local: '' };
+const dataExibida = valor => /^\d{4}-\d{2}-\d{2}$/.test(valor || '')
+  ? valor.split('-').reverse().join('/') : String(valor || 'A definir');
 
 export default function MonitorHorarios() {
   const [modalidades, setModalidades] = useState([]);
@@ -149,7 +151,7 @@ export default function MonitorHorarios() {
             <table className="admin-tabela">
               <thead><tr><th>Formato</th><th>Data</th><th>Horário</th><th>Local</th><th>Ações</th></tr></thead>
               <tbody>{mod.horarios.map(h => <tr key={h._id}>
-                <td>{h.categoria}</td><td>{h.data.split('-').reverse().join('/')}</td><td>{h.horario}</td><td>{h.local}</td>
+                <td>{h.categoria}</td><td>{dataExibida(h.data)}</td><td>{h.horario}</td><td>{h.local}</td>
                 <td><div className="painel-linha">
                   <button type="button" className="painel-secundario" disabled={ocupado}
                     onClick={() => carregarHorario(mod, h)}>Editar</button>
