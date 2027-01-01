@@ -6,6 +6,22 @@
 .pontuacao-categoria{display:flex;flex-direction:column;gap:6px;width:min(100%,250px);margin-bottom:18px;font-size:.85rem;}
 .pontuacao-categoria select{min-height:44px;border:1px solid #67718c;border-radius:4px;background:#20263d;color:var(--arm-papel);padding:8px;font:inherit;}
 .pontuacao-resultados{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px;}
+.pontuacao-resultados-reserva{position:relative;min-height:clamp(28rem,70vh,48rem);}
+.pontuacao-resultados-reserva.erro{min-height:0;}
+.pontuacao-resultados-esqueleto{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.pontuacao-categoria-esqueleto{grid-column:1/-1;display:flex;flex-direction:column;gap:6px;width:min(100%,250px);margin-bottom:6px;font-size:.85rem;}
+.pontuacao-categoria-esqueleto>span{color:var(--arm-papel);}
+.pontuacao-categoria-esqueleto>i{display:block;min-height:44px;border:1px solid #67718c;border-radius:4px;background:#20263d;}
+.pontuacao-cartao-esqueleto{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:12px;min-height:94px;padding:12px;border:1px solid #57617e;border-radius:5px;background:#20263d;}
+.pontuacao-cartao-esqueleto>span,.pontuacao-cartao-esqueleto>div>span{display:block;border-radius:4px;background:#38435f;}
+.pontuacao-cartao-esqueleto>span{width:64px;height:64px;}
+.pontuacao-cartao-esqueleto>div{display:grid;gap:9px;}
+.pontuacao-cartao-esqueleto>div>span{height:10px;}
+.pontuacao-cartao-esqueleto>div>span:first-child{width:44%;}
+.pontuacao-cartao-esqueleto>div>span:nth-child(2){width:82%;height:16px;}
+.pontuacao-cartao-esqueleto>div>span:last-child{width:60%;}
+.pontuacao-status-carregando{position:absolute;inset:0 auto auto 0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.pontuacao-erro-carregando{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;}
 .pontuacao-cartao{background:#20263d;border:1px solid #57617e;border-radius:5px;padding:12px;}
 .pontuacao-cartao[open]{border-top-color:var(--arm-laranja);}
 .pontuacao-cartao summary{display:grid;grid-template-columns:64px minmax(0,1fr) 14px;align-items:center;gap:12px;list-style:none;cursor:pointer;}
@@ -42,4 +58,4 @@ a.pontuacao-equipe:hover strong{text-decoration:underline;color:var(--arm-turque
 .pontos-recebidos{color:var(--arm-turquesa);}
 .pontos-descontados{color:#ffab97;}
 .pontuacao-publica :focus-visible,.pontuacao-equipe:focus-visible{outline:2px solid var(--arm-turquesa);outline-offset:4px;}
-@media(max-width:640px){.pontuacao-resultados{grid-template-columns:minmax(0,1fr);}}
+@media(max-width:640px){.pontuacao-resultados,.pontuacao-resultados-esqueleto{grid-template-columns:minmax(0,1fr);}}

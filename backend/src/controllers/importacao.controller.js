@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const Aluno = require('../models/aluno.model');
 const Sala = require('../models/sala.model');
 const Inscricao = require('../models/inscricao.model');
+const LogAcao = require('../models/logAcao.model');
 const { Controle } = require('../edicao/iniciar');
 const { chaveTurma, recusar } = require('../edicao/regras');
 
@@ -86,6 +87,13 @@ module.exports = async (req, res) => {
       if (confirmar) {
         if (p.erros.length || confirmar !== p.versao) recusar('Os dados mudaram ou têm pendências. Gere outra prévia.');
         await Aluno.bulkWrite(p.operacoes, { session });
+        const quantidades = p.previa.reduce((total, item) => {
+          const chave = { Novo: 'novos', Atualizar: 'atualizados', Transferir: 'transferidos', Reativar: 'reativados', Inativar: 'inativados' }[item.acao];
+          if (chave) total[chave] = (total[chave] || 0) + 1;
+          return total;
+        }, {});
+        const resumo = Object.entries(quantidades).map(([acao, quantidade]) => `${acao}: ${quantidade}`).join(', ');
+        await LogAcao.create([{ autor: `Gestão: ${req.user?.nome || 'Gestão'}`, acao: `Importou planilha de alunos (${resumo || 'sem alterações'}).` }], { session });
       }
       return { previa: p.previa, erros: p.erros, versao: p.versao };
     });

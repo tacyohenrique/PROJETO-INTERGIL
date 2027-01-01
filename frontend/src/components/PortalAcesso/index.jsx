@@ -1,8 +1,9 @@
 import React, { useId, useState } from 'react';
 import TituloArmorial from '../TituloArmorial';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { FaArrowRight, FaRegEye, FaRegEyeSlash } from 'react-icons/fa';
 import { useAuth } from '../../context/AuthProvider';
+import { avisoSessaoExpirada } from '../../context/sessao-expirada.mjs';
 import './style.css';
 
 const arteTitulo = {
@@ -14,12 +15,14 @@ const arteTitulo = {
 };
 
 export function PortalAcesso({ perfil, titulo, children, rodape }) {
+  const location = useLocation();
   return <section className="portal-armoriar">
     <div className="portal-moldura">
-      <div className="portal-cartaz" aria-hidden="true"><img src="/images/armoriar.png" alt="" width="834" height="997"/></div>
+      <div className="portal-cartaz" aria-hidden="true"><img src="/images/armoriar.webp" alt="" width="834" height="997"/></div>
       <div className="portal-conteudo">
         <p className="arm-sobrelinha">{perfil} · X Intergil</p>
         <h1><TituloArmorial arte={arteTitulo[titulo]}>{titulo}</TituloArmorial></h1>
+        {location.state?.sessaoExpirada && <p className="portal-erro" role="status">{avisoSessaoExpirada}</p>}
         {children}
         <div className="portal-rodape">{rodape}</div>
       </div>

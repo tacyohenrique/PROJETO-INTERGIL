@@ -25,14 +25,14 @@ function rotulo(item, catalogo) {
   return modalidade?.nome || assuntos[item.assunto];
 }
 
-function Capa({ item }) {
-  const capa = item.midias[0]?.capa;
+function Capa({ item, indice = 0, detalhe = false }) {
+  const capa = item.midias[indice]?.capa;
   const Icone = item.tipo === 'video' ? FaPlay : FaRegImages;
   return <div className="momento-capa">
     {capa && <img src={assetURL(capa)} alt=""
       decoding="async" onError={e => { e.currentTarget.hidden = true; }}/>}
     <span className="momento-tipo"><Icone aria-hidden/>{item.tipo === 'video' ? (item.lance ? 'Lance' : 'Vídeo') :
-      item.midias.length + (item.midias.length === 1 ? ' foto' : ' fotos')}</span>
+      detalhe ? (indice + 1) + ' de ' + item.midias.length : item.midias.length + (item.midias.length === 1 ? ' foto' : ' fotos')}</span>
   </div>;
 }
 
@@ -100,7 +100,7 @@ function Detalhe({ id, catalogo }) {
           <CreditosTurmas ids={item.salas} catalogo={catalogo}/>
         </header>
         {midia && <button className="momento-abrir" type="button" onClick={() => abrir(true)}>
-          <Capa item={{ ...item, midias: [midia] }}/>
+          <Capa item={item} indice={indice} detalhe/>
           <span>{item.tipo === 'foto' ? <FaExpand aria-hidden/> : <FaPlay aria-hidden/>}
             {item.tipo === 'foto' ? 'Abrir foto ' + (indice + 1) : 'Reproduzir vídeo'}</span>
         </button>}

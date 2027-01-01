@@ -3,6 +3,7 @@ import { FaMinus, FaPlus, FaUndo } from 'react-icons/fa';
 import api, { assetURL } from '../../api';
 import useDadosPontuacao from '../../components/Pontuacao/useDados';
 import EstadoDados from '../../components/Pontuacao/EstadoDados';
+import { avisoSemDesconto } from './aviso-zero.mjs';
 import './style.css';
 
 const data = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Recife' });
@@ -82,6 +83,8 @@ function AplicarPunicao({ niveis, valores, salas, aplicar, ocupado }) {
   async function enviar(evento) {
     evento.preventDefault();
     if (!pronto || ocupado) return;
+    const aviso = avisoSemDesconto(escolhidas, unitario);
+    if (aviso && !window.confirm(aviso)) return;
     const dados = { salaId, quantidades: Object.fromEntries(escolhidas.map(({ chave }) => [chave, quantidades[chave]])),
       modo, descricao: descricao.trim(),
       ...(modo === 'fixo' && { valoresFixos: Object.fromEntries(escolhidas.map(({ chave }) => [chave, fixos[chave]])) }) };
@@ -216,7 +219,7 @@ export default function AdminPunicoes() {
     </div>
     <div className="punicao-topo">
       <AplicarPunicao niveis={niveis} valores={valores} salas={salas} ocupado={ocupado}
-        aplicar={dadosEnvio => executar(() => api.post('/admin/punicoes', dadosEnvio), 'Punição aplicada e descontada do saldo.')}/>
+        aplicar={dadosEnvio => executar(() => api.post('/admin/punicoes', dadosEnvio), 'Punição registrada.')}/>
       <ConfigValores key={JSON.stringify(valores)} niveis={niveis} valores={valores} punicoes={dados.punicoes} ocupado={ocupado}
         salvar={novos => executar(() => api.put('/admin/punicoes/valores', { valores: novos }), 'Valores das punições atualizados.')}/>
     </div>

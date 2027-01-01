@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import api from '../../api';
 
-const vazio = { modId: '', categoria: 'Geral', data: '', horario: '', local: '' };
+const vazio = { modId: '', categoria: 'Geral', data: '', inicio: '', fim: '', aDefinir: false, local: '' };
+const dataExibida = valor => /^\d{4}-\d{2}-\d{2}$/.test(valor || '')
+  ? valor.split('-').reverse().join('/') : String(valor || 'A definir');
 
 export default function MonitorHorarios() {
   const [modalidades, setModalidades] = useState([]);
@@ -33,7 +35,7 @@ export default function MonitorHorarios() {
     ocupar(true);
     responder(null);
     try {
-      await acao();
+      if (await acao() === false) return;
       responder({ texto });
       await carregar();
     } catch (falha) {
@@ -44,15 +46,32 @@ export default function MonitorHorarios() {
   function salvar(evento) {
     evento.preventDefault();
     executar(async () => {
-      if (edicao) await api.put(`/monitor/horarios/${ficha.modId}/${edicao}`, ficha);
-      else await api.post('/monitor/horarios', ficha);
+      const gravar = dados => edicao
+        ? api.put(`/monitor/horarios/${ficha.modId}/${edicao}`, dados)
+        : api.post('/monitor/horarios', dados);
+      try {
+        await gravar(ficha);
+      } catch (falha) {
+        const choques = falha.response?.data?.choques;
+        if (falha.response?.status !== 409 || !choques?.length) throw falha;
+        const ocupacao = choques.map(c => c.modalidade + ' ' + c.horario).join(', ');
+        if (!window.confirm('Local ocupado por ' + ocupacao + '. Salvar mesmo assim?')) {
+          return false;
+        }
+        await gravar({ ...ficha, confirmarChoque: true });
+      }
       cancelar();
     }, edicao ? 'Horário atualizado.' : 'Horário adicionado.');
   }
 
   function carregarHorario(modalidade, horario) {
     const { categoria, data, horario: hora, local } = horario;
-    preencher({ modId: String(modalidade._id), categoria, data, horario: hora, local });
+    const dias = { 'Terça-feira': '2026-12-01', 'Quarta-feira': '2026-12-02',
+      'Quinta-feira': '2026-12-03', 'Sexta-feira': '2026-12-04' };
+    const [inicio = '', fim = ''] = hora.split(/[–-]/);
+    const dataISO = dias[data] || data.split('/').reverse().join('-');
+    preencher({ modId: String(modalidade._id), categoria, data: dataISO, inicio, fim,
+      aDefinir: hora.startsWith('A definir'), local });
     editar(horario._id);
     form.current.scrollIntoView({ block: 'start' });
     campoData.current.focus({ preventScroll: true });
@@ -96,11 +115,18 @@ export default function MonitorHorarios() {
             </select>
           </label>
           <label className="campo-painel">Data
-            <input ref={campoData} value={ficha.data} required placeholder="Ex. 02/12/2026" onChange={e => atualizar('data', e.target.value)}/>
+            <input ref={campoData} type="date" value={ficha.data} required onChange={e => atualizar('data', e.target.value)}/>
           </label>
-          <label className="campo-painel">Horário
-            <input value={ficha.horario} required placeholder="Ex. 14h" onChange={e => atualizar('horario', e.target.value)}/>
+          <label className="campo-painel">Início
+            <input type="time" value={ficha.inicio} required disabled={ficha.aDefinir}
+              onChange={e => atualizar('inicio', e.target.value)}/>
           </label>
+          <label className="campo-painel">Fim
+            <input type="time" value={ficha.fim} required disabled={ficha.aDefinir}
+              onChange={e => atualizar('fim', e.target.value)}/>
+          </label>
+          <label><input type="checkbox" checked={ficha.aDefinir}
+            onChange={e => atualizar('aDefinir', e.target.checked)}/> A definir</label>
           <label className="campo-painel">Local
             <input value={ficha.local} required placeholder="Ex. Quadra 1" onChange={e => atualizar('local', e.target.value)}/>
           </label>
@@ -125,7 +151,7 @@ export default function MonitorHorarios() {
             <table className="admin-tabela">
               <thead><tr><th>Formato</th><th>Data</th><th>Horário</th><th>Local</th><th>Ações</th></tr></thead>
               <tbody>{mod.horarios.map(h => <tr key={h._id}>
-                <td>{h.categoria}</td><td>{h.data}</td><td>{h.horario}</td><td>{h.local}</td>
+                <td>{h.categoria}</td><td>{dataExibida(h.data)}</td><td>{h.horario}</td><td>{h.local}</td>
                 <td><div className="painel-linha">
                   <button type="button" className="painel-secundario" disabled={ocupado}
                     onClick={() => carregarHorario(mod, h)}>Editar</button>

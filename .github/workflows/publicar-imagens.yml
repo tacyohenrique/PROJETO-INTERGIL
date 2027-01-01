@@ -2,9 +2,9 @@ name: Verificar e publicar imagens do Intergil
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, main]
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
   workflow_dispatch:
 
 permissions:
@@ -20,8 +20,14 @@ jobs:
       - name: Baixar o código
         uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
 
+      - name: Instalar dependências do backend
+        run: npm ci --prefix backend
+
       - name: Testar as regras de inscrição
         run: node --test backend/test/*.test.js
+
+      - name: Testar filtros de inscrições
+        run: node --test frontend/test/*.test.mjs
 
       - name: Subir a aplicação com banco isolado
         run: |
@@ -36,6 +42,12 @@ jobs:
           grep -F 'server intergil-intergilstack-mf9wv9-api-1:3001 resolve;' /tmp/intergil-nginx-legado.txt
           curl --fail --silent --show-error --output /dev/null http://127.0.0.1:18086/login-monitor
           curl --fail --silent --show-error --output /dev/null http://127.0.0.1:18086/images/gravuras/banners/futsal.webp
+          site=http://127.0.0.1:18086
+          curl -fsSI "$site/index.html" | grep -i 'cache-control: no-cache'
+          curl -fsSI "$site/index.html" | grep -i 'x-content-type-options: nosniff'
+          asset=$(curl -fsS "$site/index.html" | grep -oE '/assets/[^"]+\.js' | head -1)
+          curl -fsS -D - -o /dev/null -H 'Accept-Encoding: gzip' "$site$asset" | grep -i 'content-encoding: gzip'
+          curl -fsSI "$site$asset" | grep -i 'cache-control: max-age=31536000'
           docker compose exec -T api node - < backend/test/monitoria.integracao.cjs
           docker compose exec -T api node - < backend/test/pontuacao.integracao.cjs
           docker compose exec -T api node - < backend/test/momentos.integracao.cjs

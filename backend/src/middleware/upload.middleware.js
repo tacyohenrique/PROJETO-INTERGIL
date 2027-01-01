@@ -1,6 +1,7 @@
 const multer = require('multer');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { mensagemDeFalhaUpload } = require('../edicao/mensagem-upload');
 
 const storage = multer.diskStorage({
   destination: path.join(__dirname, '../../uploads'),
@@ -17,6 +18,17 @@ function upload(formatos, megabytes) {
     }
   });
 }
+const uploadLogo = upload(fotos, 5);
+function uploadLogoComMensagem(campo) {
+  const receber = uploadLogo.single(campo);
+  return (req, res, next) => receber(req, res, error => {
+    if (!error) return next();
+    const falha = mensagemDeFalhaUpload(error);
+    if (falha.status === 500) console.error('Falha ao receber imagem do Hall:', error);
+    return res.status(falha.status).json({ message: falha.message });
+  });
+}
+
 async function verificarPDF(req, res, next) {
   if (!req.file) return res.status(400).json({ message: 'Selecione um arquivo PDF.' });
   const fs = require('node:fs/promises');
@@ -31,7 +43,8 @@ async function verificarPDF(req, res, next) {
 }
 module.exports = {
   verificarPDF,
-  uploadLogo: upload(fotos,5),
+  uploadLogo,
+  uploadLogoComMensagem,
   uploadGeral: upload({ '.pdf':'application/pdf' },10),
   uploadMomento: upload({ ...fotos, '.mp4':'video/mp4', '.webm':'video/webm' },100)
 };

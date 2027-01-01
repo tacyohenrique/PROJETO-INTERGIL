@@ -15,9 +15,10 @@ async function vincular() {
   if (!Array.isArray(fichas) || !fichas.length) throw new Error('Informe uma lista de atribuições em JSON.');
   const matriculas = new Set();
   const slugs = new Set();
-  for (const { matricula, nome, turma, modalidades } of fichas) {
+  for (const { matricula, nome, turma, modalidades, responsavelDocumentos } of fichas) {
     if (typeof matricula !== 'string' || !/^\d+$/.test(matricula) || matriculas.has(matricula) ||
         typeof nome !== 'string' || !nome.trim() || typeof turma !== 'string' || !turma.trim() ||
+        (responsavelDocumentos !== undefined && typeof responsavelDocumentos !== 'boolean') ||
         !Array.isArray(modalidades) || modalidades.length < 1 || modalidades.length > 3 ||
         new Set(modalidades.map(item => item.slug)).size !== modalidades.length)
       throw new Error('Informe matrícula única, nome, turma e uma a três modalidades distintas por aluno.');
@@ -52,9 +53,11 @@ async function vincular() {
       if (formatos) restricoesFormato.push({ modalidadeId: modalidade._id, formatos });
     }
 
+    const dados = { nome: aluno.nome, alunoId: aluno._id, modalidadesIds, restricoesFormato, role: 'monitor' };
+    if (ficha.responsavelDocumentos !== undefined) dados.responsavelDocumentos = ficha.responsavelDocumentos;
     return { updateOne: {
       filter: { matricula: aluno.n_inscricao },
-      update: { $set: { nome: aluno.nome, alunoId: aluno._id, modalidadesIds, restricoesFormato, role: 'monitor' },
+      update: { $set: dados,
         $unset: { senha: 1, modalidadeId: 1 } },
       upsert: true
     } };

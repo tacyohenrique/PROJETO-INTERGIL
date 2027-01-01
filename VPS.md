@@ -61,21 +61,27 @@ O pacote de implantação contém código, imagens públicas e programação. As
 
 ## Configuração da competição
 
-O prazo termina no início de 2 de dezembro de 2026, no horário de Pernambuco. X1 e X2 de FIFA contam juntos. Cada turma tem duas vagas no X1 e duas para montar a dupla no X2.
+O prazo termina em 3 de dezembro de 2026, às 00h, no horário de Pernambuco. X1 e X2 de FIFA contam juntos. Cada turma tem duas vagas no X1 e duas para montar a dupla no X2.
 
 O PDF definitivo pode ser publicado em **Gestão → Visão geral → Atualizar edital geral**. A planilha de horários original acompanha a página Horários. Alterações feitas pela monitoria atualizam a agenda do site. A planilha para download é a versão de origem.
 
 ## Atualizações e cópia de segurança
 
-Antes de uma atualização em produção, guarde cópias privadas do banco e dos arquivos enviados. Use nomes de arquivo novos para cada cópia.
+Antes de uma atualização em produção, guarde cópias privadas do banco e dos arquivos enviados. Use nomes de arquivo novos para cada cópia. Faça o backup do MongoDB Atlas pelo recurso de backup do Atlas ou com MongoDB Database Tools autenticadas usando a URI mantida no `.env`; não imprima a URI no terminal nem a inclua no pacote. A cópia dos uploads pode ser feita no contêiner da API:
+
+```sh
+umask 077
+stamp=$(date +%Y%m%d-%H%M%S)
+docker compose -f compose.vps.yaml exec -T api tar -C /app -czf - uploads momentos > "uploads-e-momentos-$stamp.tar.gz"
+```
+
+No modo com Mongo local (`compose.yaml`), use o serviço `mongo` para o dump e a API para os uploads:
 
 ```sh
 umask 077
 stamp=$(date +%Y%m%d-%H%M%S)
 docker compose exec -T mongo mongodump --db intergil2026 --gzip --archive > "banco-$stamp.archive.gz"
-docker compose exec -T api tar -C /app -czf - uploads > "uploads-$stamp.tar.gz"
-docker compose up -d --build --wait
-docker compose ps
+docker compose exec -T api tar -C /app -czf - uploads momentos > "uploads-e-momentos-$stamp.tar.gz"
 ```
 
 No teste de aceite, confira o login de gestão, as 12 turmas, o mapa das abas e a página de horários. Para testar vagas em homologação, abra dois alunos da mesma sala em sessões diferentes, acompanhe a baixa após uma inscrição e a devolução após o cancelamento. O HTTP e o WebSocket devem usar o mesmo domínio público.
@@ -123,7 +129,7 @@ unset senha_intergil
 - Em **Gestão → Visão geral**, confira o nome publicado, o cartaz, a marca horizontal e o PDF geral. Em **Modalidades**, confira as categorias, os formatos e os 27 banners. Alatares deve aparecer uma vez em 2025.
 - Na **Monitoria**, confira as modalidades atribuídas e o local de um jogo. Em **Editais e chaveamentos**, confira que os dois tipos de arquivo abrem no detalhe público.
 - Pelo domínio final, confira HTTPS, acesso móvel e a conexão de vagas ao vivo. Use uma instalação isolada para criar inscrições e mídias de teste.
-- Registre o commit publicado e os backups. Para voltar ao código anterior em caso de regressão, reconstrua o último commit aceito na mesma instalação, com o mesmo projeto Compose e volumes. Aplique restauração de dados separadamente se houver motivo para recuperar o último backup.
+- Registre o SHA publicado e os backups. Para voltar a uma versão anterior instalada via GHCR, defina `INTERGIL_VERSAO` no `.env` para o SHA anterior, execute `docker compose -f compose.vps.yaml pull` e depois `docker compose -f compose.vps.yaml up -d --no-build --wait`. Preserve o mesmo projeto Compose e volumes. A restauração de dados é uma operação separada e só deve ocorrer quando houver motivo para recuperar o backup.
 
 [Docker Compose up](https://docs.docker.com/reference/cli/docker/compose/up/) · [Volumes do Compose](https://docs.docker.com/reference/compose-file/volumes/) · [Proxy WebSocket do Nginx](https://nginx.org/en/docs/http/websocket.html)
 
