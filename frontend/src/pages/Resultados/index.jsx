@@ -21,7 +21,15 @@ export default function Resultados() {
         <h1><TituloArmorial arte="modalidades">Modalidades</TituloArmorial></h1></div>
       {config.rankingVisivel && <Link className="arm-botao arm-botao-contorno" to="/ranking">Ver ranking geral <FaArrowRight aria-hidden="true"/></Link>}
     </header>
-    {!dados ? <EstadoDados erro={erro} buscar={buscar} texto="Não foi possível carregar os resultados."/> : <>
+    {!dados ? <div className={'pontuacao-resultados-reserva' + (erro ? ' erro' : '')}>
+      {!erro && <div className="pontuacao-resultados-esqueleto" aria-hidden="true">
+        <div className="pontuacao-categoria-esqueleto"><span>Categoria</span><i/></div>
+        {Array.from({ length: 27 }, (_, i) => <div className="pontuacao-cartao-esqueleto" key={i}>
+          <span/><div><span/><span/><span/></div>
+        </div>)}
+      </div>}
+      <div className={erro ? 'pontuacao-erro-carregando' : 'pontuacao-status-carregando'}><EstadoDados erro={erro} buscar={buscar} texto="Não foi possível carregar os resultados."/></div>
+    </div> : <>
       <label className="pontuacao-categoria">Categoria
         <select value={categoria} onChange={e => escolher(e.target.value)}>
           <option value="">Todas as categorias</option>

@@ -4,7 +4,7 @@ import api from '../api';
 const ConfigContext = createContext();
 
 export const ConfigProvider = ({ children }) => {
-  const [config, setConfig] = useState({ siteName: 'INTERGIL 2026', logoUrl: '/images/armoriar.png' });
+  const [config, setConfig] = useState({ siteName: 'INTERGIL 2026', logoUrl: '/images/armoriar.webp' });
   const [estadoConfig, definirEstado] = useState('carregando');
   const consulta = useRef(0);
 

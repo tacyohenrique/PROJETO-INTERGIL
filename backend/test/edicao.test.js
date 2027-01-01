@@ -12,6 +12,12 @@ test('futsal, quadrado e futmesa ocupam três vagas no limite anual', () => {
   assert.equal(validar(escolhas, ['101-0','102-0','103-0']).total, 3);
   assert.throws(() => validar(escolhas, ['101-0','102-0','103-0','117-0']));
 });
+test('opções limitadas preservam o nome da modalidade para mensagens de vaga esgotada', () => {
+  const futsal = escolhas.modalidades.find(mod => mod.slug === 'futsal');
+  assert.equal(futsal.nome, 'Futsal');
+  assert.equal(futsal.opcoes[0].nome, 'Masculino');
+  assert.equal(futsal.opcoes[0].modalidadeNome, 'Futsal');
+});
 test('Futmesa aceita individual e dupla visível ao aluno e contabiliza duas modalidades', () => {
   assert.equal(validar(escolhas, ['103-0', '103-1']).total, 2);
   assert.throws(() => validar(escolhas, ['103-0', '103-2']));

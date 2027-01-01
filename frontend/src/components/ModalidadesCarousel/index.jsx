@@ -118,7 +118,7 @@ export default function ModalidadesCarousel({ modalidades, estado, recarregar })
         <Link to={`/modalidade/${modalidade.slug}`} state={{ buscaCarrossel: busca.toString() }} className="carrossel-card">
           <img src={assetURL(modalidade.imgCarrossel || modalidade.imageUrl)} alt="" width="300" height="300"
             loading={index < 4 ? 'eager' : 'lazy'} onError={e => {
-              if (!e.currentTarget.src.endsWith('/armoriar.png')) e.currentTarget.src = '/images/armoriar.png';
+              if (!e.currentTarget.src.endsWith('/armoriar.webp')) e.currentTarget.src = '/images/armoriar.webp';
             }}/>
           <div className="carrossel-legenda">
             <div><small>{categoriaDe(modalidade)}</small><strong>{modalidade.nome}</strong></div>

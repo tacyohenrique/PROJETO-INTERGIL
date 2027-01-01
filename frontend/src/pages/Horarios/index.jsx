@@ -5,6 +5,9 @@ import { FaChevronDown } from 'react-icons/fa';
 import api from '../../api';
 import './style.css';
 
+const dataExibida = valor => /^\d{4}-\d{2}-\d{2}$/.test(valor || '')
+    ? valor.split('-').reverse().join('/') : String(valor || 'A definir');
+
 // SEU IP DE HOJE
 
 const Horarios = () => {
@@ -76,7 +79,7 @@ const Horarios = () => {
                                     className="header-img-horario"
                                     width="50" height="50" loading="lazy"
                                     onError={e => {
-                                        if (!e.currentTarget.src.endsWith('/armoriar.png')) e.currentTarget.src = '/images/armoriar.png';
+                                        if (!e.currentTarget.src.endsWith('/armoriar.webp')) e.currentTarget.src = '/images/armoriar.webp';
                                     }}
                                 />
                                 <span className="header-titulo-horario">{mod.nome}</span>
@@ -98,7 +101,7 @@ const Horarios = () => {
                                             {mod.horarios.map((jogo) => (
                                                 <tr key={jogo._id}>
                                                     <td data-label="Categoria:">{jogo.categoria}</td>
-                                                    <td data-label="Data:">{jogo.data.split('-').reverse().join('/')}</td>
+                                                    <td data-label="Data:">{dataExibida(jogo.data)}</td>
                                                     <td data-label="Horário:">{jogo.horario}</td>
                                                     <td data-label="Local:">{jogo.local}</td>
                                                 </tr>
