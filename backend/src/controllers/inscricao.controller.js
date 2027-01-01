@@ -52,7 +52,7 @@ const criarInscricao = rota(async (req, res) => {
     const ocupadas = await contagem(origem, session);
     for (const op of escolhas) {
       if (op.limite != null && (ocupadas[op.codigo] || 0) >= op.limite)
-        recusar(`As vagas de ${op.slug} (${op.nome}) acabaram. Atualize suas escolhas.`);
+        recusar(`As vagas de ${op.modalidadeNome} acabaram. Atualize suas escolhas.`);
     }
     const [registro] = await Inscricao.create([{ aluno: aluno._id, modalidades: req.body.modalidades,
       pontuacaoTotal: total, turmaOrigem: origem }], { session });
@@ -74,7 +74,7 @@ const deleteMinhaInscricao = rota(async (req, res) => {
 const getMinhaInscricao = rota(async (req, res) => {
   const registro = await Inscricao.findOne({ aluno: req.user.id });
   if (!registro) return res.status(404).json({ message: 'Você ainda não realizou sua inscrição.' });
-  res.json(registro);
+  res.json({ ...registro.toObject(), fim });
 });
 const getOpcoes = rota(async (req, res) => {
   const aluno = await buscarAluno(req.user.id);

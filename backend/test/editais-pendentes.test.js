@@ -14,12 +14,13 @@ test('edital geral cobre todos os formatos e editais individuais cobrem os seus 
     { nome: 'Só feminino', modalidadesIds: [3], restricoesFormato: [{ modalidadeId: 3, formatos: ['Feminino'] }] },
     { nome: 'Só masculino', modalidadesIds: [3], restricoesFormato: [{ modalidadeId: 3, formatos: ['Masculino'] }] },
     { nome: 'Acesso integral', todasModalidades: true, modalidadesIds: [3] },
-    { nome: 'Tacyo', matricula: '3711533', modalidadesIds: [3] },
+    { nome: 'Sem responsabilidade documental', responsavelDocumentos: false, modalidadesIds: [3] },
+    { nome: 'Responsável documental', responsavelDocumentos: true, modalidadesIds: [3] },
     { nome: 'Monitor legado', modalidadeId: 'dama' }
   ];
   assert.deepEqual(listarDocumentosPendentes(modalidades, monitores, 'edital').map(({ modalidade, formatos }) => ({ modalidade, formatos })), [
     { modalidade: 'Dama', formatos: [{ nome: 'Geral', monitores: ['Monitor legado'] }] },
-    { modalidade: 'Vôlei', formatos: [{ nome: 'Masculino', monitores: ['Só masculino'] }] }
+    { modalidade: 'Vôlei', formatos: [{ nome: 'Masculino', monitores: ['Responsável documental', 'Só masculino'] }] }
   ]);
 });
 
@@ -37,10 +38,12 @@ test('chaveamentos usam seus próprios campos e respeitam a atribuição por for
   const monitores = [
     { nome: 'Monitor masculino', modalidadesIds: [1], restricoesFormato: [{ modalidadeId: 1, formatos: ['Masculino'] }] },
     { nome: 'Monitora feminina', modalidadesIds: [1], restricoesFormato: [{ modalidadeId: 1, formatos: ['Feminino'] }] },
-    { nome: 'Conta global', matricula: '3711533', modalidadesIds: [1], todasModalidades: true }
+    { nome: 'Acesso integral', modalidadesIds: [1], todasModalidades: true },
+    { nome: 'Responsável padrão', modalidadesIds: [1] },
+    { nome: 'Sem responsabilidade', modalidadesIds: [1], responsavelDocumentos: false }
   ];
   assert.deepEqual(listarDocumentosPendentes(modalidades, monitores, 'chaveamento'), [{
-    modalidade: 'Futsal', categoria: 'Outras modalidades', formatos: [{ nome: 'Masculino', monitores: ['Monitor masculino'] }]
+    modalidade: 'Futsal', categoria: 'Outras modalidades', formatos: [{ nome: 'Masculino', monitores: ['Monitor masculino', 'Responsável padrão'] }]
   }]);
 });
 

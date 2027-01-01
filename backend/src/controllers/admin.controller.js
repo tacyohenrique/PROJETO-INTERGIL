@@ -1,6 +1,7 @@
 // Arquivo: InterDoZero/src/controllers/admin.controller.js
 // VERSÃO 3.3 - CORREÇÃO PATH MOMENTOS
 
+const mongoose = require('mongoose');
 const { basename } = require('node:path');
 const { rename } = require('node:fs/promises');
 const editais = require('../config/edital-geral');
@@ -10,6 +11,9 @@ const Inscricao = require('../models/inscricao.model');
 const Aluno = require('../models/aluno.model');
 const Momento = require('../models/momento.model');
 const { chaveTurma } = require('../edicao/regras');
+const { removerSeSemReferencia, serializarComImagem } = require('../edicao/auditoria-imagens');
+const pastaUploads = require('node:path').join(__dirname, '../../uploads');
+const { LIMITE, normalizarBusca, decodificarCursor, filtroDeLogs, cursorDeLog } = require('../edicao/consulta-logs');
 
 async function turmaOcupada(turma, id) {
   const codigo = chaveTurma(turma);
@@ -47,18 +51,20 @@ const createSala = async (req, res) => {
       return res.status(400).json({ message: 'Nome e Turma são obrigatórios.' });
     }
     if (await turmaOcupada(turma)) return res.status(409).json({ message: 'Já existe uma sala para essa turma.' });
-    const novaSala = new Sala({
-      nome,
-      logo_url: logo_url || '/images/armoriar.png',
-      turma: turma,
-      instagram: instagram || '#',
-      pontos: 0
-    });
-    const salaSalva = await novaSala.save();
-    await LogAcao.create({
+    const salaSalva = await serializarComImagem(() => mongoose.connection.transaction(async session => {
+      const [criada] = await Sala.create([{
+        nome,
+        logo_url: logo_url || '/images/armoriar.webp',
+        turma,
+        instagram: instagram || '#',
+        pontos: 0
+      }], { session });
+      await LogAcao.create([{
         autor: getAutorLog(req),
-        acao: `Criou a sala: ${salaSalva.nome} (Turma: ${salaSalva.turma})`
-    });
+        acao: `Criou a sala: ${criada.nome} (Turma: ${criada.turma})`
+      }], { session });
+      return criada;
+    }));
     res.status(201).json(salaSalva);
   } catch (error) {
     res.status(500).json({ message: 'Erro ao criar sala.', error: error.message });
@@ -78,14 +84,22 @@ const updateSala = async (req, res) => {
     }
     
     sala.nome = nome || sala.nome;
+    const logoAnterior = sala.logo_url;
     sala.logo_url = logo_url || sala.logo_url;
     sala.turma = turma || sala.turma;
     sala.instagram = instagram || sala.instagram;
-    const salaAtualizada = await sala.save();
-    
-    await LogAcao.create({
-        autor: getAutorLog(req),
-        acao: `Editou os dados da sala: ${salaAtualizada.nome}`
+    const salaAtualizada = await serializarComImagem(async () => {
+      const salva = await mongoose.connection.transaction(async session => {
+        await sala.save({ session });
+        await LogAcao.create([{
+          autor: getAutorLog(req),
+          acao: `Editou os dados da sala: ${sala.nome}`
+        }], { session });
+        return sala;
+      });
+      if (logoAnterior !== salva.logo_url)
+        await removerSeSemReferencia(logoAnterior, { diretorio: pastaUploads, dentroDaSecao: true }).catch(erro => console.error('Não foi possível limpar a logo substituída:', erro.message));
+      return salva;
     });
     res.status(200).json(salaAtualizada);
   } catch (error) {
@@ -101,12 +115,21 @@ const deleteSala = async (req, res) => {
     if (!sala) return res.status(404).json({ message: 'Sala não encontrada.' });
     if (await temAlunos(sala.turma)) return res.status(409).json({ message: 'Esta sala ainda tem alunos ativos.' });
     const nomeSalaApagada = sala.nome;
-    const apagada = await Sala.deleteOne({ _id: sala._id, pontos: { $in: [0, null] }, 'movimentosPontuacao.0': { $exists: false } });
-    if (!apagada.deletedCount) return res.status(409).json({ message: 'Esta sala tem lançamentos de pontuação registrados.' });
-    await LogAcao.create({
-        autor: getAutorLog(req),
-        acao: `Apagou a sala: ${nomeSalaApagada}`
+    const apagada = await serializarComImagem(async () => {
+      const resultado = await mongoose.connection.transaction(async session => {
+        const removida = await Sala.deleteOne({ _id: sala._id, pontos: { $in: [0, null] }, 'movimentosPontuacao.0': { $exists: false } }, { session });
+        if (removida.deletedCount) await LogAcao.create([{
+          autor: getAutorLog(req),
+          acao: `Apagou a sala: ${nomeSalaApagada}`
+        }], { session });
+        return removida;
+      });
+      if (resultado.deletedCount)
+        await removerSeSemReferencia(sala.logo_url, { diretorio: pastaUploads, dentroDaSecao: true })
+          .catch(erro => console.error('Não foi possível limpar a logo removida:', erro.message));
+      return resultado;
     });
+    if (!apagada.deletedCount) return res.status(409).json({ message: 'Esta sala tem lançamentos de pontuação registrados.' });
     res.status(200).json({ message: 'Sala apagada com sucesso.' });
   } catch (error) {
     res.status(500).json({ message: 'Erro ao apagar sala.', error: error.message });
@@ -116,10 +139,26 @@ const deleteSala = async (req, res) => {
 // --- GET LOGS (OK) ---
 const getLogs = async (req, res) => {
     try {
-      const logs = await LogAcao.find().sort({ timestamp: -1 }).limit(100);
-      res.status(200).json(logs);
+      const { busca, cursor: cursorTexto } = req.query || {};
+      const entrada = normalizarBusca(busca);
+      if (entrada.erro) return res.status(400).json({ message: entrada.erro });
+      const pagina = decodificarCursor(cursorTexto);
+      if (pagina.erro) return res.status(400).json({ message: pagina.erro });
+
+      const encontrados = await LogAcao.find(filtroDeLogs(entrada.busca, pagina.cursor))
+        .select('_id timestamp autor acao')
+        .sort({ timestamp: -1, _id: -1 })
+        .limit(LIMITE + 1)
+        .lean();
+      const temMais = encontrados.length > LIMITE;
+      const itens = temMais ? encontrados.slice(0, LIMITE) : encontrados;
+      res.set('Cache-Control', 'no-store').status(200).json({
+        itens,
+        proximoCursor: temMais ? cursorDeLog(itens[itens.length - 1]) : null
+      });
     } catch (error) {
-      res.status(500).json({ message: 'Erro ao buscar logs.', error: error.message });
+      console.error('Falha ao buscar histórico de ações:', error);
+      res.status(500).json({ message: 'Não foi possível carregar o histórico agora. Tente novamente.' });
     }
   };
 
@@ -209,10 +248,11 @@ const deleteMomento = async (req, res) => {
       return res.status(404).json({ message: 'Momento não encontrado.' });
     }
     
-    await momento.deleteOne();
-    if (/^\/arquivos\/[a-z0-9-]+\.(png|jpe?g|webp|gif|mp4|webm)$/i.test(momento.url)) {
-      await require('node:fs/promises').rm(require('node:path').join(__dirname, '../../uploads', require('node:path').basename(momento.url)), { force: true });
-    }
+    await serializarComImagem(async () => {
+      await momento.deleteOne();
+      await removerSeSemReferencia(momento.url, { diretorio: pastaUploads, dentroDaSecao: true })
+        .catch(erro => console.error('Não foi possível limpar o arquivo do Momento:', erro.message));
+    });
     
     await LogAcao.create({
       autor: getAutorLog(req),

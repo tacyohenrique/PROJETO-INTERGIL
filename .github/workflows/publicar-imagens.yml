@@ -20,8 +20,14 @@ jobs:
       - name: Baixar o código
         uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
 
+      - name: Instalar dependências do backend
+        run: npm ci --prefix backend
+
       - name: Testar as regras de inscrição
         run: node --test backend/test/*.test.js
+
+      - name: Testar filtros de inscrições
+        run: node --test frontend/test/*.test.mjs
 
       - name: Subir a aplicação com banco isolado
         run: |

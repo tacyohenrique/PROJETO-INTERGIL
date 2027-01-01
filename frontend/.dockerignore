@@ -8,6 +8,7 @@ README.md
 dist
 public/images/*.png
 !public/images/armoriar.png
+!public/images/armoriar-icon.png
 public/favicon.ico
 public/logo192.png
 public/logo512.png

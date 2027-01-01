@@ -2,6 +2,7 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api'; 
+import { rotaLoginExpirada } from './sessao-expirada.mjs';
 
 const AuthContext = createContext(null);
 
@@ -27,12 +28,20 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     const id = api.interceptors.response.use(r => r, err => {
+      const tokenAtual = localStorage.getItem('intergil_token');
       if (err.response?.status === 401 && !err.config?.url?.startsWith('/auth/') &&
-          localStorage.getItem('intergil_token')) {
+          tokenAtual && err.config?.headers?.Authorization === `Bearer ${tokenAtual}`) {
+        let usuario;
+        try { usuario = JSON.parse(localStorage.getItem('intergil_user') || 'null'); } catch { usuario = null; }
         localStorage.removeItem('intergil_token');
         localStorage.removeItem('intergil_user');
         delete api.defaults.headers.common.Authorization;
-        setUser(null); setToken(null); navigate('/login', { replace: true });
+        // A rota protegida deve receber o novo usuário e a navegação no mesmo render.
+        React.startTransition(() => {
+          setUser(null);
+          setToken(null);
+          navigate(rotaLoginExpirada(usuario), { replace: true, state: { sessaoExpirada: true } });
+        });
       }
       return Promise.reject(err);
     });

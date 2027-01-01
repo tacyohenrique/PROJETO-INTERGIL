@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useReducer, useState } from 'react';
 import { FaFileExcel } from 'react-icons/fa';
 import api, { assetURL } from '../../api';
 import { escolhasDaModalidade, gerarRelatorio, nomeDaEscolha, normalizar, prepararCatalogo, turmaDe, rotuloSexo } from './relatorios';
 import RelatorioWo from './RelatorioWo';
+import { filtrarPorSexoESituacao, reducerFiltros } from './filtros.mjs';
 import './style.css';
 
 export default function AdminListaInscricoes() {
@@ -11,8 +12,8 @@ export default function AdminListaInscricoes() {
   const [salas, setSalas] = useState({});
   const [buscando, buscar] = useState(true);
   const [erro, setErro] = useState('');
-  const [situacao, setSituacao] = useState('todos');
-  const [sexo, setSexo] = useState('');
+  const [filtros, dispatchFiltro] = useReducer(reducerFiltros, { situacao: 'todos', sexo: '' });
+  const { situacao, sexo } = filtros;
   const [turmaAtiva, setTurmaAtiva] = useState('');
   const [modalidadeAtiva, setModalidadeAtiva] = useState('');
   const [formatoAtivo, setFormatoAtivo] = useState('');
@@ -42,11 +43,9 @@ export default function AdminListaInscricoes() {
   const inscritos = alunos.filter(aluno => aluno.inscricao).length;
   const busca = normalizar(texto.trim());
   const grupos = new Map();
-  for (const aluno of alunos) {
+  for (const aluno of filtrarPorSexoESituacao(alunos, { sexo, situacao: situacaoFiltro })) {
     const turma = turmaDe(aluno);
-    if ((sexo && aluno.sexo !== sexo) || (turmaAtiva && turma !== turmaAtiva) ||
-        (situacaoFiltro === 'inscritos' && !aluno.inscricao) ||
-        (situacaoFiltro === 'pendentes' && aluno.inscricao)) continue;
+    if (turmaAtiva && turma !== turmaAtiva) continue;
     if (busca && !normalizar(aluno.nome + ' ' + aluno.n_inscricao).includes(busca)) continue;
     if (modalidade && !escolhasDaModalidade(aluno, modalidade, formatoAtivo, catalogo).length) continue;
     if (!grupos.has(turma)) grupos.set(turma, []);
@@ -99,14 +98,14 @@ export default function AdminListaInscricoes() {
           </select>
         </label>
         <label className="campo-painel">Sexo do aluno
-          <select value={sexo} onChange={e => setSexo(e.target.value)}>
+          <select value={sexo} onChange={e => dispatchFiltro({ type: 'sexo', value: e.target.value })}>
             <option value="">Todos</option>
             <option value="F">{rotuloSexo('F')}</option>
             <option value="M">{rotuloSexo('M')}</option>
           </select>
         </label>
         <label className="campo-painel">Situação
-          <select value={situacaoFiltro} disabled={Boolean(modalidade)} onChange={e => setSituacao(e.target.value)}>
+          <select value={situacaoFiltro} disabled={Boolean(modalidade)} onChange={e => dispatchFiltro({ type: 'situacao', value: e.target.value })}>
             <option value="todos">Todos os alunos</option>
             <option value="inscritos">Inscritos</option>
             <option value="pendentes">Pendentes</option>
