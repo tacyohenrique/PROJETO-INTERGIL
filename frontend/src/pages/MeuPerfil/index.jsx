@@ -47,7 +47,9 @@ export default function MeuPerfil() {
         if (consulta.signal.aborted) return;
         if (status === 404) { setDados({ status: 'vazio' }); return; }
         const { data: modalidades } = await api.get('/modalidades', { signal: consulta.signal });
-        if (!consulta.signal.aborted) setDados({
+        if (consulta.signal.aborted) return;
+        setAgora(Date.now());
+        setDados({
           status: 'inscrito', inscricao: data, escolhas: agruparEscolhas(data.modalidades, modalidades),
           agenda: agendaDaInscricao(data.modalidades, modalidades)
         });
@@ -66,10 +68,15 @@ export default function MeuPerfil() {
 
   useEffect(() => {
     const prazo = Date.parse(dados.inscricao?.fim);
-    if (!inscrito || !Number.isFinite(prazo) || prazo <= Date.now()) return;
-    const timer = setTimeout(() => setAgora(Date.now()), prazo - Date.now());
+    if (!podeCancelar) return;
+    const restante = prazo - Date.now();
+    if (restante <= 0) {
+      setAgora(Date.now());
+      return;
+    }
+    const timer = setTimeout(() => setAgora(Date.now()), Math.min(restante, 2147483647));
     return () => clearTimeout(timer);
-  }, [inscrito, dados.inscricao?.fim]);
+  }, [dados.inscricao?.fim, podeCancelar, agora]);
 
   useEffect(() => {
     if (inscrito && !podeCancelar) dialogo.current?.close();
@@ -144,6 +151,8 @@ export default function MeuPerfil() {
             <span>{dataDoHorario(item.data)} · {item.horario} · {item.local}</span>
           </li>)}</ul> : <p>Os horários das suas modalidades ainda não foram publicados.</p>}
         </section>
+        {!podeCancelar && Number.isFinite(Date.parse(dados.inscricao.fim)) &&
+          <p role="status">O prazo para cancelar a inscrição terminou.</p>}
         {podeCancelar && <button className="perfil-cancelar" type="button" onClick={() => {
           setErro(''); dialogo.current.showModal();
         }}>Cancelar inscrição</button>}

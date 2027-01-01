@@ -46,3 +46,20 @@ test('formata a data em português sem alterar o dia local', async () => {
   assert.match(dataDoHorario('2026-12-01'), /terça-feira/i);
   assert.equal(dataDoHorario(''), 'Data a definir');
 });
+
+test('cada opção da edição recebe seus blocos, sem duplicar horários compartilhados', async () => {
+  const { agendaDaInscricao, conflitosDaAgenda } = await import('../../frontend/src/pages/MeuPerfil/agenda.mjs');
+  const horarios = require('../src/edicao/horarios');
+  const modalidades = require('../src/edicao/catalogo').modalidades.map(m => ({ ...m, horarios: horarios[m.slug] }));
+  const codigos = modalidades.flatMap(m => m.submodalidades.map((_, i) => m._id + '-' + i));
+  const agenda = (...ids) => agendaDaInscricao(ids, modalidades);
+  assert.equal(codigos.filter(id => !agenda(id).length).length, 0);
+  assert.equal(agenda(...codigos).length, Object.values(horarios).flat().length);
+  for (const [id, categorias] of Object.entries({
+    '101-0': ['Masculino', 'Fases finais'], '103-2': ['Dupla feminina'],
+    '107-1': ['3×3 feminino e masculino'], '107-3': ['5x5 feminino'],
+    '112-4': ['Revezamento'], '112-2': ['100 m e 200 m'],
+    '127-2': ['Cosplay'], '127-1': ['RPG de mesa, PVP e Card Game']
+  })) assert.deepEqual(agenda(id).map(h => h.categoria), categorias, id);
+  assert.equal(conflitosDaAgenda([...agenda('101-0'), { data: '01/12/2026', horario: '08:00–09:00' }]).length, 1);
+});
