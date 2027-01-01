@@ -3,12 +3,22 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const jwt = require('jsonwebtoken');
 const express = require('express');
-const { Types } = require('mongoose');
+const mongoose = require('mongoose');
+const { Types } = mongoose;
 const Momento = require('../models/momento.model');
 const Modalidade = require('../models/modalidade.model');
 const Sala = require('../models/sala.model');
 const LogAcao = require('../models/logAcao.model');
 const { raiz, entrada, saida, limites, formatos, MiB, prepararDiretorios } = require('../config/momentos');
+const { comRemocaoRecuperavel, criarCoordenador } = require('../edicao/remocao-arquivos');
+
+function autorLog(req) {
+  return `${req.user.role === 'gestao' ? 'Gestão' : 'AGR TV'}: ${req.user.nome || 'Equipe'}`;
+}
+
+function registrar(req, acao, session) {
+  return LogAcao.create([{ autor: autorLog(req), acao }], { session });
+}
 
 const idValido = valor => typeof valor === 'string' && /^[a-f0-9]{24}$/i.test(valor);
 const tipoValido = tipo => tipo === 'foto' || tipo === 'video';
@@ -23,6 +33,7 @@ const nomeOriginal = valor => {
 };
 
 let recebendo = false;
+const executarComLockUploads = criarCoordenador(raiz, 'limpeza-uploads.lock').executarExclusivo;
 
 function idMomento(req) {
   if (!idValido(req.params.id)) throw erro(404, 'Publicação não encontrada.');
@@ -149,7 +160,11 @@ async function detalhe(req, res, equipe = false) {
 async function criar(req, res) {
   const { tipo } = req.body;
   const valores = await campos(req.body, tipo);
-  const doc = await Momento.create({ ...valores, tipo, estado: 'rascunho', midias: [], autor: String(req.user.id) });
+  const doc = await mongoose.connection.transaction(async session => {
+    const [criado] = await Momento.create([{ ...valores, tipo, estado: 'rascunho', midias: [], autor: String(req.user.id) }], { session });
+    await registrar(req, `Criou o rascunho ${criado.titulo} (${criado._id}).`, session);
+    return criado;
+  });
   res.status(201).json(ficha(doc, true));
 }
 
@@ -164,8 +179,19 @@ async function abrirAlbum(req, res) {
   const albumChave = chaveAlbum(valores);
   const filtro = { albumChave };
   const dados = { ...valores, tipo: 'foto', estado: 'rascunho', midias: [], autor: String(req.user.id), albumChave };
-  const doc = await Momento.findOneAndUpdate(filtro, { $setOnInsert: dados }, { upsert: true, new: true }).lean()
-    .catch(falha => { if (falha.code === 11000) return Momento.findOne(filtro).lean(); throw falha; });
+  let doc;
+  try {
+    doc = await mongoose.connection.transaction(async session => {
+      const existente = await Momento.findOne(filtro).session(session).lean();
+      if (existente) return existente;
+      const [criado] = await Momento.create([dados], { session });
+      await registrar(req, `Criou o álbum ${criado.titulo} (${criado._id}).`, session);
+      return criado;
+    });
+  } catch (falha) {
+    if (falha.code !== 11000) throw falha;
+    doc = await Momento.findOne(filtro).lean();
+  }
   if (!doc) throw erro(409, 'O álbum foi alterado. Abra a coleção novamente.');
   res.json(ficha(doc, true));
 }
@@ -179,8 +205,12 @@ async function editar(req, res) {
   const atualizacao = { $set: valores };
   if (doc.albumChave && (valores.assunto !== 'modalidade' || chaveAlbum(valores) !== doc.albumChave))
     atualizacao.$unset = { albumChave: '' };
-  const atual = await Momento.findByIdAndUpdate(doc._id, atualizacao, { new: true }).lean();
-  if (!atual) throw erro(404, 'Publicação não encontrada.');
+  const atual = await mongoose.connection.transaction(async session => {
+    const salvo = await Momento.findByIdAndUpdate(doc._id, atualizacao, { new: true, session }).lean();
+    if (!salvo) throw erro(404, 'Publicação não encontrada.');
+    await registrar(req, `Editou o rascunho ${salvo.titulo} (${salvo._id}).`, session);
+    return salvo;
+  });
   res.json(ficha(atual, true));
 }
 
@@ -234,11 +264,15 @@ async function iniciarEnvio(req, res) {
     if ((uso?.pendentes || 0) >= 6) throw erro(429, 'A fila de mídia está cheia. Aguarde o processamento de um arquivo.');
     const midia = { _id: new Types.ObjectId(), estado: 'enviando', entrada: randomUUID() + extensao,
       tamanho: bytes, bytesOriginais: bytes, alteradoEm, original: nome, autor, tocadoEm: new Date() };
-    const atual = await Momento.findOneAndUpdate({
-      _id: id, ...podeAnexar, [`midias.${maximo - 1}`]: { $exists: false },
-      midias: { $not: { $elemMatch: { autor, original: nome, bytesOriginais: bytes, alteradoEm, estado: { $ne: 'falhou' } } } }
-    }, { $push: { midias: midia } }).lean();
-    if (!atual) throw erro(409, 'A publicação foi alterada. Confira o estado e tente novamente.');
+    const atual = await mongoose.connection.transaction(async session => {
+      const salvo = await Momento.findOneAndUpdate({
+        _id: id, ...podeAnexar, [`midias.${maximo - 1}`]: { $exists: false },
+        midias: { $not: { $elemMatch: { autor, original: nome, bytesOriginais: bytes, alteradoEm, estado: { $ne: 'falhou' } } } }
+      }, { $push: { midias: midia } }, { new: true, session }).lean();
+      if (!salvo) throw erro(409, 'A publicação foi alterada. Confira o estado e tente novamente.');
+      await registrar(req, `Adicionou mídia à publicação ${salvo.titulo} (${id}).`, session);
+      return salvo;
+    });
     res.status(201).json({ midia: midia._id, recebido: 0, concluido: false });
   } finally { recebendo = false; }
 }
@@ -262,27 +296,31 @@ async function anexarTrecho(req, res) {
     }
     await new Promise((resolve, reject) => lerTrecho(req, res, falha => falha ? reject(falha) : resolve()));
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw erro(400, 'Trecho de upload vazio ou inválido.');
-    const arquivo = path.join(entrada, item.entrada);
-    const recebido = await tamanhoRecebido(arquivo);
-    if (Number(offset) !== recebido || recebido + req.body.length > item.bytesOriginais)
-      return res.status(409).json({ message: 'A posição do envio mudou. Continue do último trecho recebido.', recebido });
-    const disco = await fs.statfs(raiz);
-    if (disco.bavail * disco.bsize < 1536 * MiB) throw erro(507, 'O acervo está sem espaço para novos arquivos.');
-    await fs.appendFile(arquivo, req.body, { mode: 0o600 });
-    const total = recebido + req.body.length;
-    const concluido = total === item.bytesOriginais;
-    await Momento.updateOne({ _id: id, 'midias._id': midia }, { $set: {
-      'midias.$.estado': concluido ? 'fila' : 'enviando', 'midias.$.tocadoEm': new Date()
-    } });
-    res.json({ recebido: total, concluido });
+    await executarComLockUploads(async () => {
+      const atual = await Momento.findOne({ _id: id, midias: { $elemMatch: { _id: midia, estado: 'enviando' } } })
+        .select('midias').lean();
+      const vigente = atual?.midias.find(arquivo => String(arquivo._id) === midia && arquivo.estado === 'enviando');
+      if (!vigente || vigente.autor !== String(req.user.id))
+        throw erro(409, 'O envio expirou ou foi removido. Inicie o envio novamente.');
+      const arquivo = path.join(entrada, vigente.entrada);
+      const recebido = await tamanhoRecebido(arquivo);
+      if (Number(offset) !== recebido || recebido + req.body.length > vigente.bytesOriginais)
+        return res.status(409).json({ message: 'A posição do envio mudou. Continue do último trecho recebido.', recebido });
+      const disco = await fs.statfs(raiz);
+      if (disco.bavail * disco.bsize < 1536 * MiB) throw erro(507, 'O acervo está sem espaço para novos arquivos.');
+      await fs.appendFile(arquivo, req.body, { mode: 0o600 });
+      const total = recebido + req.body.length;
+      const concluido = total === vigente.bytesOriginais;
+      const atualizado = await Momento.updateOne({ _id: id, midias: { $elemMatch: { _id: midia, estado: 'enviando' } } }, { $set: {
+        'midias.$.estado': concluido ? 'fila' : 'enviando', 'midias.$.tocadoEm': new Date()
+      } });
+      if (!atualizado.matchedCount) {
+        await fs.truncate(arquivo, recebido).catch(() => {});
+        throw erro(409, 'O envio expirou ou foi removido. Inicie o envio novamente.');
+      }
+      res.json({ recebido: total, concluido });
+    }, Infinity);
   } finally { recebendo = false; }
-}
-
-async function limparMidia(arquivo) {
-  await Promise.all([
-    fs.rm(path.join(saida, String(arquivo._id)), { recursive: true, force: true }),
-    arquivo.entrada && fs.rm(path.join(entrada, arquivo.entrada), { force: true })
-  ]);
 }
 
 async function excluirRascunho(req, res) {
@@ -290,19 +328,20 @@ async function excluirRascunho(req, res) {
   if (recebendo) throw erro(429, 'Aguarde o trecho atual antes de excluir o rascunho.');
   recebendo = true;
   try {
-    const doc = await Momento.findOneAndDelete({
-      _id: id, estado: 'rascunho', 'midias.estado': { $ne: 'processando' }
-    }).lean();
-    if (!doc && !await Momento.exists({ _id: id })) throw erro(404, 'Rascunho não encontrado.');
-    if (!doc) throw erro(409, 'Só é possível excluir um rascunho fora de processamento.');
-
-    const resultados = await Promise.allSettled([
-      ...(doc.midias || []).map(limparMidia),
-      LogAcao.create({ autor: String(req.user.nome), acao: `Excluiu o rascunho ${doc.titulo} (${id})` })
-    ]);
-    for (const item of resultados) {
-      if (item.status === 'rejected') console.error('Limpeza de rascunho:', id, item.reason.code || item.reason.name);
-    }
+    const doc = await Momento.findById(id).select('midias').lean();
+    if (!doc) throw erro(404, 'Rascunho não encontrado.');
+    await comRemocaoRecuperavel((doc.midias || []).flatMap(arquivo => [
+      path.join(saida, String(arquivo._id)), arquivo.entrada && path.join(entrada, arquivo.entrada)
+    ]), async () => {
+      await mongoose.connection.transaction(async session => {
+        const removido = await Momento.findOneAndDelete({
+          _id: id, estado: 'rascunho', 'midias.estado': { $ne: 'processando' }
+        }).session(session).lean();
+        if (!removido && !await Momento.exists({ _id: id }).session(session)) throw erro(404, 'Rascunho não encontrado.');
+        if (!removido) throw erro(409, 'Só é possível excluir um rascunho fora de processamento.');
+        await registrar(req, `Excluiu o rascunho ${removido.titulo} (${id}).`, session);
+      });
+    });
     res.sendStatus(204);
   } finally { recebendo = false; }
 }
@@ -318,12 +357,22 @@ async function removerMidia(req, res) {
     const restantePublica = { $gt: [{ $size: { $filter: { input: { $ifNull: ['$midias', []] }, as: 'foto',
       cond: { $and: [{ $ne: ['$$foto._id', new Types.ObjectId(midia)] }, { $eq: ['$$foto.estado', 'pronta'] }] }
     } } }, 0] };
-    const antigo = await Momento.findOneAndUpdate({
-      _id: id, $or: [podeAnexar.$or[0], { ...podeAnexar.$or[1], $expr: restantePublica }], midias: { $elemMatch: filtro }
-    }, { $pull: { midias: { _id: midia } } }).lean();
-    if (!antigo) throw erro(409, 'Aguarde o processamento ou retire a publicação do ar antes de remover a última mídia.');
-    const arquivo = antigo.midias.find(item => String(item._id) === midia);
-    await limparMidia(arquivo);
+    const doc = await Momento.findOne({ _id: id, midias: { $elemMatch: filtro } }).select('midias').lean();
+    const arquivo = doc?.midias.find(item => String(item._id) === midia);
+    if (!arquivo) throw erro(409, 'A mídia não existe mais ou está em processamento.');
+    await comRemocaoRecuperavel([
+      path.join(saida, String(arquivo._id)),
+      arquivo.entrada && path.join(entrada, arquivo.entrada)
+    ], async () => {
+      const removido = await mongoose.connection.transaction(async session => {
+        const atualizado = await Momento.findOneAndUpdate({
+          _id: id, $or: [podeAnexar.$or[0], { ...podeAnexar.$or[1], $expr: restantePublica }], midias: { $elemMatch: filtro }
+        }, { $pull: { midias: { _id: midia } } }, { new: false, session }).lean();
+        if (atualizado) await registrar(req, `Removeu mídia da publicação ${atualizado.titulo} (${id}).`, session);
+        return atualizado;
+      });
+      if (!removido) throw erro(409, 'Aguarde o processamento ou retire a publicação do ar antes de remover a última mídia.');
+    });
     res.sendStatus(204);
   } finally { recebendo = false; }
 }
@@ -338,13 +387,13 @@ async function estado(req, res) {
     { url: { $type: 'string' }, midias: { $exists: false } }
   ] } : { ...publico };
   const valores = publicar ? { estado: 'publicado', publicadoEm: new Date() } : { estado: 'retirado' };
-  const atual = await Momento.findOneAndUpdate({ _id: id, ...filtro }, { $set: valores }, { new: true }).lean();
-  if (!atual) throw erro(409, publicar ? 'Confira se os arquivos estão prontos e se o Lance tem até 90 segundos.' :
-    'A publicação já está fora do ar ou foi alterada.');
-  await LogAcao.create({
-    autor: `${req.user.role === 'gestao' ? 'Gestão' : 'AGR TV'}: ${req.user.nome}`,
-    acao: `${publicar ? 'Publicou' : 'Retirou'} o momento ${atual.titulo} (${id})`
-  }).catch(falha => console.error('Registro de Momentos:', falha.message));
+  const atual = await mongoose.connection.transaction(async session => {
+    const salvo = await Momento.findOneAndUpdate({ _id: id, ...filtro }, { $set: valores }, { new: true, session }).lean();
+    if (!salvo) throw erro(409, publicar ? 'Confira se os arquivos estão prontos e se o Lance tem até 90 segundos.' :
+      'A publicação já está fora do ar ou foi alterada.');
+    await registrar(req, `${publicar ? 'Publicou' : 'Retirou'} o momento ${salvo.titulo} (${id}).`, session);
+    return salvo;
+  });
   res.json(ficha(atual, true));
 }
 

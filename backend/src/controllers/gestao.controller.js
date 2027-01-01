@@ -3,6 +3,7 @@ const { unlink } = require('node:fs/promises');
 const Modalidade = require('../models/modalidade.model');
 const Inscricao = require('../models/inscricao.model');
 const Podio = require('../models/podio.model');
+const LogAcao = require('../models/logAcao.model');
 const { Controle } = require('../edicao/iniciar');
 const { formatosDePodio } = require('../edicao/pontuacao');
 const { categoriasModalidades } = require('../edicao/catalogo');
@@ -108,6 +109,10 @@ function idDaModalidade(valor) {
   return inteiro(valor, 'Identificador da modalidade');
 }
 
+function registrarAcao(req, acao, session) {
+  return LogAcao.create([{ autor: `Gestão: ${req.user?.nome || 'Gestão'}`, acao }], { session });
+}
+
 exports.categorias = (_req, res) => res.json(categoriasModalidades);
 
 exports.createModalidade = rota(async (req, res) => {
@@ -124,6 +129,7 @@ exports.createModalidade = rota(async (req, res) => {
       imgCarrossel: '/images/armoriar.png', imgDetalhe: '/images/armoriar.png',
       ...dados, ...imagens(req.files)
     }], { session });
+    await registrarAcao(req, `Criou a modalidade ${criado.nome} (${criado._id}).`, session);
     return criado;
   });
   res.status(201).json(novo);
@@ -133,35 +139,39 @@ exports.updateModalidade = rota(async (req, res) => {
   const id = idDaModalidade(req.params.id);
   const atual = await Modalidade.findById(id).lean();
   if (!atual) erro(404, 'Modalidade não encontrada.');
-  const atualizado = await serializarComImagem(() => alterarCatalogo(async session => {
-    const atual = await Modalidade.findById(id).session(session).lean();
-    if (!atual) erro(404, 'Modalidade não encontrada.');
-    const dados = campos(req.body, atual);
-    if (dados.submodalidades) {
-      const chaves = formatosDePodio({ slug: atual.slug, submodalidades: dados.submodalidades }).map(item => item.chave);
-      const formatos = new Set(chaves);
-      if (formatos.size !== chaves.length) erro(400, 'Use nomes distintos dos formatos de pódio da modalidade.');
-      const podios = await Podio.find({ modalidadeId: id, formato: { $nin: [...formatos] } }).select('posicoes').session(session).lean();
-      if (podios.some(podio => podio.posicoes.some(Boolean)))
-        erro(409, 'Mantenha os formatos que têm um pódio publicado.');
-      const removidos = atual.submodalidades.slice(dados.submodalidades.length)
-        .map((_, indice) => `${id}-${dados.submodalidades.length + indice}`);
-      if (!atual.submodalidades.length && dados.submodalidades.length) removidos.push(String(id));
-      atual.submodalidades.slice(0, dados.submodalidades.length).forEach((opcao, indice) => {
-        const novo = dados.submodalidades[indice];
-        if (opcao.genero !== novo.genero || opcao.nome !== novo.nome) removidos.push(`${id}-${indice}`);
-      });
-      if (removidos.length && await Inscricao.exists({ modalidades: { $in: removidos } }).session(session))
-        erro(409, 'Há inscrições que usam os formatos alterados. Mantenha o formato e a categoria de participação.');
-    }
-    return Modalidade.findByIdAndUpdate(id, { $set: { ...dados, ...imagens(req.files) } },
-      { new: true, runValidators: true, session });
-  }));
-  await serializarComImagem(async () => {
+  const atualizado = await serializarComImagem(async () => {
+    const resultadoFinal = await alterarCatalogo(async session => {
+      const atual = await Modalidade.findById(id).session(session).lean();
+      if (!atual) erro(404, 'Modalidade não encontrada.');
+      const dados = campos(req.body, atual);
+      if (dados.submodalidades) {
+        const chaves = formatosDePodio({ slug: atual.slug, submodalidades: dados.submodalidades }).map(item => item.chave);
+        const formatos = new Set(chaves);
+        if (formatos.size !== chaves.length) erro(400, 'Use nomes distintos dos formatos de pódio da modalidade.');
+        const podios = await Podio.find({ modalidadeId: id, formato: { $nin: [...formatos] } }).select('posicoes').session(session).lean();
+        if (podios.some(podio => podio.posicoes.some(Boolean)))
+          erro(409, 'Mantenha os formatos que têm um pódio publicado.');
+        const removidos = atual.submodalidades.slice(dados.submodalidades.length)
+          .map((_, indice) => `${id}-${dados.submodalidades.length + indice}`);
+        if (!atual.submodalidades.length && dados.submodalidades.length) removidos.push(String(id));
+        atual.submodalidades.slice(0, dados.submodalidades.length).forEach((opcao, indice) => {
+          const novo = dados.submodalidades[indice];
+          if (opcao.genero !== novo.genero || opcao.nome !== novo.nome) removidos.push(`${id}-${indice}`);
+        });
+        if (removidos.length && await Inscricao.exists({ modalidades: { $in: removidos } }).session(session))
+          erro(409, 'Há inscrições que usam os formatos alterados. Mantenha o formato e a categoria de participação.');
+      }
+      const resultado = await Modalidade.findByIdAndUpdate(id, { $set: { ...dados, ...imagens(req.files) } },
+        { new: true, runValidators: true, session });
+      await registrarAcao(req, `Atualizou a modalidade ${resultado.nome} (${resultado._id}).`, session);
+      return resultado;
+    });
     for (const campo of ['imgCarrossel', 'imgDetalhe', 'imageUrl']) {
-      if (atual[campo] && atual[campo] !== atualizado[campo])
-        await removerSeSemReferencia(atual[campo], { diretorio: pastaUploads, dentroDaSecao: true }).catch(erro => console.error('Não foi possível limpar imagem antiga da modalidade:', erro.message));
+      if (atual[campo] && atual[campo] !== resultadoFinal[campo])
+        await removerSeSemReferencia(atual[campo], { diretorio: pastaUploads, dentroDaSecao: true })
+          .catch(erro => console.error('Não foi possível limpar imagem antiga da modalidade:', erro.message));
     }
+    return resultadoFinal;
   });
   res.json({ message: 'Modalidade atualizada.', data: atualizado });
 });
@@ -169,20 +179,22 @@ exports.updateModalidade = rota(async (req, res) => {
 exports.deleteModalidade = rota(async (req, res) => {
   const id = idDaModalidade(req.params.id);
   let imagensAntigas = [];
-  await serializarComImagem(() => alterarCatalogo(async session => {
-    const modalidade = await Modalidade.findById(id).select('imgCarrossel imgDetalhe imageUrl').session(session).lean();
-    if (!modalidade) erro(404, 'Modalidade não encontrada.');
-    imagensAntigas = [modalidade.imgCarrossel, modalidade.imgDetalhe, modalidade.imageUrl].filter(Boolean);
-    if (await Inscricao.exists({ modalidades: new RegExp(`^${id}(?:-|$)`) }).session(session))
-      erro(409, 'Esta modalidade tem inscrições e não pode ser excluída.');
-    const podios = await Podio.find({ modalidadeId: id }).select('posicoes').session(session).lean();
-    if (podios.some(podio => podio.posicoes.some(Boolean))) erro(409, 'Esta modalidade tem um pódio publicado.');
-    const resultado = await Modalidade.deleteOne({ _id: id }, { session });
-    if (!resultado.deletedCount) erro(404, 'Modalidade não encontrada.');
-  }));
   await serializarComImagem(async () => {
+    await alterarCatalogo(async session => {
+      const modalidade = await Modalidade.findById(id).select('nome imgCarrossel imgDetalhe imageUrl').session(session).lean();
+      if (!modalidade) erro(404, 'Modalidade não encontrada.');
+      imagensAntigas = [modalidade.imgCarrossel, modalidade.imgDetalhe, modalidade.imageUrl].filter(Boolean);
+      if (await Inscricao.exists({ modalidades: new RegExp(`^${id}(?:-|$)`) }).session(session))
+        erro(409, 'Esta modalidade tem inscrições e não pode ser excluída.');
+      const podios = await Podio.find({ modalidadeId: id }).select('posicoes').session(session).lean();
+      if (podios.some(podio => podio.posicoes.some(Boolean))) erro(409, 'Esta modalidade tem um pódio publicado.');
+      const resultado = await Modalidade.deleteOne({ _id: id }, { session });
+      if (!resultado.deletedCount) erro(404, 'Modalidade não encontrada.');
+      await registrarAcao(req, `Excluiu a modalidade ${modalidade.nome} (${modalidade._id}).`, session);
+    });
     for (const url of new Set(imagensAntigas))
-      await removerSeSemReferencia(url, { diretorio: pastaUploads, dentroDaSecao: true }).catch(erro => console.error('Não foi possível limpar imagem da modalidade removida:', erro.message));
+      await removerSeSemReferencia(url, { diretorio: pastaUploads, dentroDaSecao: true })
+        .catch(erro => console.error('Não foi possível limpar imagem da modalidade removida:', erro.message));
   });
   res.json({ message: 'Modalidade removida.' });
 });

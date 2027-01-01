@@ -12,6 +12,7 @@ const Momento = require('../models/momento.model');
 const { chaveTurma } = require('../edicao/regras');
 const { removerSeSemReferencia, serializarComImagem } = require('../edicao/auditoria-imagens');
 const pastaUploads = require('node:path').join(__dirname, '../../uploads');
+const { LIMITE, normalizarBusca, decodificarCursor, filtroDeLogs, cursorDeLog } = require('../edicao/consulta-logs');
 
 async function turmaOcupada(turma, id) {
   const codigo = chaveTurma(turma);
@@ -130,10 +131,26 @@ const deleteSala = async (req, res) => {
 // --- GET LOGS (OK) ---
 const getLogs = async (req, res) => {
     try {
-      const logs = await LogAcao.find().sort({ timestamp: -1 }).limit(100);
-      res.status(200).json(logs);
+      const { busca, cursor: cursorTexto } = req.query || {};
+      const entrada = normalizarBusca(busca);
+      if (entrada.erro) return res.status(400).json({ message: entrada.erro });
+      const pagina = decodificarCursor(cursorTexto);
+      if (pagina.erro) return res.status(400).json({ message: pagina.erro });
+
+      const encontrados = await LogAcao.find(filtroDeLogs(entrada.busca, pagina.cursor))
+        .select('_id timestamp autor acao')
+        .sort({ timestamp: -1, _id: -1 })
+        .limit(LIMITE + 1)
+        .lean();
+      const temMais = encontrados.length > LIMITE;
+      const itens = temMais ? encontrados.slice(0, LIMITE) : encontrados;
+      res.set('Cache-Control', 'no-store').status(200).json({
+        itens,
+        proximoCursor: temMais ? cursorDeLog(itens[itens.length - 1]) : null
+      });
     } catch (error) {
-      res.status(500).json({ message: 'Erro ao buscar logs.', error: error.message });
+      console.error('Falha ao buscar histórico de ações:', error);
+      res.status(500).json({ message: 'Não foi possível carregar o histórico agora. Tente novamente.' });
     }
   };
 

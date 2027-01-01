@@ -7,6 +7,9 @@ const { promisify } = require('node:util');
 const connectDB = require('../config/db');
 const Momento = require('../models/momento.model');
 const { entrada, saida, MiB, prepararDiretorios } = require('../config/momentos');
+const { executarExclusivo, criarCoordenador } = require('./remocao-arquivos');
+const { limparMidiasOrfas } = require('./limpar-midias-orfas');
+const executarComLockUploads = criarCoordenador(raiz, 'limpeza-uploads.lock').executarExclusivo;
 
 const executar = promisify(execFile);
 const minutos = 60_000;
@@ -81,7 +84,7 @@ async function gerar(tipo, original, diretorio) {
   return { tamanho, largura: width, altura: height, ...(video && { duracao }) };
 }
 
-async function proximaMidia() {
+async function processarProximaMidia() {
   const recuperavel = new Date(Date.now() - 40_000);
   const agora = new Date();
   const processamento = randomUUID();
@@ -126,7 +129,15 @@ async function proximaMidia() {
   return true;
 }
 
+function proximaMidia() {
+  return executarExclusivo(processarProximaMidia, Infinity);
+}
+
 async function limparEnviosInterrompidos() {
+  return executarComLockUploads(limparEnviosInterrompidosSobLock, Infinity);
+}
+
+async function limparEnviosInterrompidosSobLock() {
   const prazo = new Date(Date.now() - 24 * 60 * minutos);
   const parado = { estado: 'enviando', tocadoEm: { $lt: prazo } };
   await Momento.updateMany({ midias: { $elemMatch: parado } }, { $pull: { midias: parado } });
@@ -144,6 +155,10 @@ async function limparEnviosInterrompidos() {
     if (partes && !await Momento.exists({ 'midias.processamento': partes[1] }))
       await fs.rm(path.join(saida, nome), { force: true, recursive: true });
   }
+  await limparMidiasOrfas({
+    diretorio: saida,
+    existeReferencia: id => Momento.exists({ 'midias._id': id })
+  });
 }
 
 async function iniciar() {
@@ -152,7 +167,7 @@ async function iniciar() {
   let limparEm = 0;
   for (;;) {
     if (Date.now() >= limparEm) {
-      await limparEnviosInterrompidos();
+      await executarExclusivo(limparEnviosInterrompidos, Infinity);
       limparEm = Date.now() + 60 * minutos;
     }
     if (!await proximaMidia()) await pausar(2500);

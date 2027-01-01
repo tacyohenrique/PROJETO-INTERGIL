@@ -1,10 +1,13 @@
+const mongoose = require('mongoose');
 const Config = require('../models/config.model');
+const LogAcao = require('../models/logAcao.model');
 const fs = require('node:fs');
 const { protect } = require('../middleware/auth.middleware');
 const { fim } = require('../edicao/regras');
 let emManutencao = false;
 const editais = require('../config/edital-geral');
 const { removerSeSemReferencia, serializarComImagem } = require('../edicao/auditoria-imagens');
+const { descartarUpload, salvarComUpload } = require('../edicao/upload-compensacao');
 const pastaUploads = require('node:path').join(__dirname, '../../uploads');
 
 async function configuracao() {
@@ -34,26 +37,35 @@ async function getConfig(req, res) {
 }
 async function updateConfig(req, res) {
   const atual = await configuracao();
+  const body = req.body || {};
+  const { siteName, logoUrl } = body;
   const logoAnterior = atual.logoUrl;
-  const { siteName, logoUrl } = req.body;
-  if (req.body.rankingVisivel !== undefined) {
-    if (typeof req.body.rankingVisivel !== 'boolean') return res.status(400).json({ message: 'Informe se o ranking deve ficar visível.' });
-    atual.rankingVisivel = req.body.rankingVisivel;
+  const mudancas = {};
+  if (body.rankingVisivel !== undefined) {
+    if (typeof body.rankingVisivel !== 'boolean') return res.status(400).json({ message: 'Informe se o ranking deve ficar visível.' });
+  if (atual.rankingVisivel !== body.rankingVisivel) mudancas.rankingVisivel = body.rankingVisivel;
   }
-  if (req.body.manutencao !== undefined) {
-    if (typeof req.body.manutencao !== 'boolean')
+  if (body.manutencao !== undefined) {
+    if (typeof body.manutencao !== 'boolean')
       return res.status(400).json({ message: 'Informe se o modo manutenção deve ficar ativo.' });
-    atual.manutencao = req.body.manutencao;
+    if (atual.manutencao !== body.manutencao) mudancas.manutencao = body.manutencao;
   }
-  if (typeof siteName === 'string' && siteName.trim()) atual.siteName = siteName.trim();
-  if (typeof logoUrl === 'string' && logoUrl.trim()) atual.logoUrl = logoUrl.trim();
-  await serializarComImagem(async () => {
-    await atual.save();
-    if (logoAnterior !== atual.logoUrl)
-      await removerSeSemReferencia(logoAnterior, { diretorio: pastaUploads, dentroDaSecao: true }).catch(erro => console.error('Não foi possível limpar imagem antiga da configuração:', erro.message));
-  });
-  if (req.body.manutencao !== undefined) emManutencao = atual.manutencao;
-  res.json(atual);
+  if (typeof siteName === 'string' && siteName.trim() && siteName.trim() !== atual.siteName) mudancas.siteName = siteName.trim();
+  if (typeof logoUrl === 'string' && logoUrl.trim() && logoUrl.trim() !== atual.logoUrl) mudancas.logoUrl = logoUrl.trim();
+  if (!Object.keys(mudancas).length) return res.json(atual);
+
+  const nomes = { rankingVisivel: 'visibilidade do ranking', manutencao: 'modo de manutenção', siteName: 'nome do site', logoUrl: 'logo do site' };
+  const descricao = Object.keys(mudancas).map(chave => nomes[chave]).join(', ');
+  const atualizado = await serializarComImagem(() => mongoose.connection.transaction(async session => {
+    const salvo = await Config.findByIdAndUpdate(atual._id, { $set: mudancas }, { new: true, session });
+    await LogAcao.create([{ autor: `Gestão: ${req.user?.nome || 'Gestão'}`, acao: `Atualizou ${descricao}.` }], { session });
+    return salvo;
+  }));
+  if (logoAnterior !== atualizado.logoUrl)
+    await serializarComImagem(() => removerSeSemReferencia(logoAnterior, { diretorio: pastaUploads, dentroDaSecao: true }))
+      .catch(erro => console.error('Não foi possível limpar imagem antiga da configuração:', erro.message));
+  if (Object.hasOwn(mudancas, 'manutencao')) emManutencao = atualizado.manutencao;
+  res.json(atualizado);
 }
 async function updateLogo(req, res) {
   if (!req.file) return res.status(400).json({ message: 'Selecione uma imagem.' });
@@ -65,12 +77,23 @@ async function updateLogo(req, res) {
   const atual = await configuracao();
   const campo = destino === 'cabecalho' ? 'headerLogoUrl' : 'logoUrl';
   const anterior = atual[campo];
-  atual[campo] = '/arquivos/' + req.file.filename;
-  await serializarComImagem(async () => {
-    await atual.save();
-    if (anterior !== atual[campo])
-      await removerSeSemReferencia(anterior, { diretorio: pastaUploads, dentroDaSecao: true }).catch(erro => console.error('Não foi possível limpar a imagem substituída:', erro.message));
-  });
-  res.json({ logoUrl: atual.logoUrl, headerLogoUrl: atual.headerLogoUrl, config: atual });
+  const novoUrl = '/arquivos/' + req.file.filename;
+  try {
+    const atualizado = await salvarComUpload(req.file, () => serializarComImagem(async () => {
+      const config = await mongoose.connection.transaction(async session => {
+        const salvo = await Config.findByIdAndUpdate(atual._id, { $set: { [campo]: novoUrl } }, { new: true, session });
+        await LogAcao.create([{ autor: `Gestão: ${req.user?.nome || 'Gestão'}`, acao: `Atualizou o logo do ${destino === 'cabecalho' ? 'cabeçalho' : 'cartaz'} do site.` }], { session });
+        return salvo;
+      });
+      if (anterior !== config[campo])
+        await removerSeSemReferencia(anterior, { diretorio: pastaUploads, dentroDaSecao: true })
+          .catch(erro => console.error('Não foi possível limpar a imagem substituída:', erro.message));
+      return config;
+    }));
+    res.json({ logoUrl: atualizado.logoUrl, headerLogoUrl: atualizado.headerLogoUrl, config: atualizado });
+  } catch (erro) {
+    await descartarUpload(req.file).catch(() => {});
+    throw erro;
+  }
 }
 module.exports = { configuracao, getConfig, updateConfig, updateLogo, iniciarManutencao, verificarManutencao };

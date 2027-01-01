@@ -29,6 +29,7 @@ const { updateConfig, updateLogo } = require('../controllers/config.controller')
 const gestaoController = require('../controllers/gestao.controller.js');
 const pontuacao = require('../controllers/pontuacao.controller');
 const punicoes = require('../controllers/punicao.controller');
+const LogAcao = require('../models/logAcao.model');
 
 // === >>> O IMPORT QUE FALTOU <<< ===
 const hallController = require('../controllers/hall.controller.js'); 
@@ -43,19 +44,33 @@ router.post('/salas/:id/logo', uploadLogo.single('logo'), async (req, res) => {
   if (!req.file) return res.sendStatus(400);
   const Sala = require('../models/sala.model');
   const { removerSeSemReferencia, serializarComImagem } = require('../edicao/auditoria-imagens');
-  const sala = await serializarComImagem(async () => {
-    const antiga = await Sala.findById(req.params.id).select('logo_url').lean();
-    const atualizada = await Sala.findByIdAndUpdate(req.params.id, { logo_url: '/arquivos/' + req.file.filename }, { new: true });
-    if (atualizada && antiga?.logo_url && antiga.logo_url !== atualizada.logo_url)
-      await removerSeSemReferencia(antiga.logo_url, { diretorio: require('node:path').join(__dirname, '../../uploads'), dentroDaSecao: true })
-        .catch(erro => console.error('Não foi possível limpar a logo substituída:', erro.message));
-    return atualizada;
-  });
-  if (!sala) {
-    await require('node:fs/promises').unlink(req.file.path).catch(() => {});
-    return res.sendStatus(404);
+  const { descartarUpload } = require('../edicao/upload-compensacao');
+  const mongoose = require('mongoose');
+  try {
+    const sala = await serializarComImagem(async () => {
+      const resultado = await mongoose.connection.transaction(async session => {
+        const anterior = await Sala.findById(req.params.id).select('logo_url').session(session).lean();
+        if (!anterior) return null;
+        const atualizada = await Sala.findByIdAndUpdate(req.params.id,
+          { logo_url: '/arquivos/' + req.file.filename }, { new: true, session });
+        await LogAcao.create([{ autor: `Gestão: ${req.user?.nome || 'Gestão'}`, acao: `Atualizou o brasão da sala ${atualizada.nome} (${atualizada.turma})` }], { session });
+        return { anterior: anterior.logo_url, atualizada };
+      });
+      if (resultado?.anterior && resultado.anterior !== resultado.atualizada.logo_url)
+        await removerSeSemReferencia(resultado.anterior, { diretorio: require('node:path').join(__dirname, '../../uploads'), dentroDaSecao: true })
+          .catch(erro => console.error('Não foi possível limpar a logo substituída:', erro.message));
+      return resultado?.atualizada || null;
+    });
+    if (!sala) {
+      await descartarUpload(req.file).catch(() => {});
+      return res.sendStatus(404);
+    }
+    res.status(200).json(sala);
+  } catch (erro) {
+    await descartarUpload(req.file).catch(() => {});
+    console.error('Falha ao atualizar brasão da sala:', erro.message);
+    res.status(500).json({ message: 'Não foi possível atualizar o brasão agora.' });
   }
-  res.status(200).json(sala);
 });
 
 // === ROTAS DE SALAS ===
