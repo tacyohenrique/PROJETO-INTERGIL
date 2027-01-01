@@ -84,7 +84,8 @@ async function testar() {
       await chamar(url, 200, { metodo: 'PUT', token, bloco: arquivo.subarray(0, trecho), offset: 0 });
       assert.equal((await chamar(baseEnvio, 200, { metodo: 'POST', token, dados })).recebido, trecho);
       await chamar(url, 409, { metodo: 'PUT', token, bloco: arquivo.subarray(0, trecho), offset: 0 });
-      await chamar(url, 200, { metodo: 'PUT', token, bloco: arquivo.subarray(trecho), offset: trecho });
+      const fim = await chamar(url, 200, { metodo: 'PUT', token, bloco: arquivo.subarray(trecho), offset: trecho });
+      assert.deepEqual(fim, { recebido: arquivo.length, concluido: true });
       for (let i = 0; i < 40; i++) {
         const doc = await chamar(editor + '/' + id, 200, { token });
         const midia = doc.midias.find(item => item._id === inicio.midia);
