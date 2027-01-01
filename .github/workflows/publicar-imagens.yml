@@ -23,8 +23,8 @@ jobs:
       - name: Instalar dependências do backend
         run: npm ci --prefix backend
 
-      - name: Testar as regras de inscrição
-        run: node --test backend/test/*.test.js
+      - name: Testar o backend com réplica MongoDB descartável
+        run: bash scripts/ci/testar-backend-replica.sh
 
       - name: Testar filtros de inscrições
         run: node --test frontend/test/*.test.mjs
