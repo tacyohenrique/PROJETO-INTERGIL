@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { comRemocaoRecuperavel, criarCoordenador } = require('../src/edicao/remocao-arquivos');
 const { limparMidiasOrfas } = require('../src/edicao/limpar-midias-orfas');
 
@@ -110,6 +111,11 @@ test('coordena retomada de upload e limpeza obsoleta pelo lock compartilhado', a
     liberar?.();
     await fs.rm(pasta, { recursive: true, force: true });
   }
+});
+
+test('módulo do processador carrega sem iniciar conexões nem o loop', () => {
+  const modulo = require.resolve('../src/edicao/processar-momentos');
+  assert.doesNotThrow(() => execFileSync(process.execPath, ['-e', `require(${JSON.stringify(modulo)})`]));
 });
 
 test('limpa mídia órfã antiga sem tocar em mídia recente, referenciada ou fora do formato', async () => {
