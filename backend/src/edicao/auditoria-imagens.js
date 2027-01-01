@@ -34,6 +34,13 @@ function urlsUpload(nome) {
   return [`/arquivos/${nome}`, `/uploads/${nome}`, `/api/arquivos/${nome}`, `/api/uploads/${nome}`];
 }
 
+function padroesUrlUpload(nome) {
+  return urlsUpload(nome).map(url => {
+    const escapada = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`^${escapada}(?:[?#][\\s\\S]*)?$`, 'i');
+  });
+}
+
 function coletarReferencias(documentos) {
   const referencias = new Set();
   const campos = ['logo_url', 'logo_path', 'logoUrl', 'headerLogoUrl', 'imgCarrossel', 'imgDetalhe', 'imageUrl', 'url'];
@@ -62,7 +69,7 @@ async function removerSeSemReferencia(url, { modelos, diretorio, remover = fs.rm
   const limpar = async () => {
     for (const { modelo, campos } of modelos || obterModelosDeImagem()) {
       for (const campo of campos) {
-        if (await modelo.exists({ [campo]: { $in: urlsUpload(nome) } })) return false;
+        if (await modelo.exists({ [campo]: { $in: padroesUrlUpload(nome) } })) return false;
       }
     }
     await remover(path.join(diretorio, nome), { force: true });
